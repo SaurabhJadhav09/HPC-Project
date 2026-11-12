@@ -21,8 +21,10 @@ import { parseTles } from "@/lib/tle";
 import { usePropagation } from "@/hooks/usePropagation";
 import { bruteForce, gridScreen, topClosest } from "@/lib/screening";
 import { WorldType, applyWorldTheme } from "@/lib/theme";
+import { WORLD_INFO } from "@/lib/worldInfo";
 import ConjunctionTable from "@/components/ConjunctionTable";
 import XRayGauge from "@/components/XRayGauge";
+import WorldInfoCard from "@/components/WorldInfoCard";
 
 const Globe = dynamic(() => import("@/components/Globe"), {
   ssr: false,
@@ -47,7 +49,20 @@ const Globe = dynamic(() => import("@/components/Globe"), {
 });
 
 export default function RadarPage() {
-  const [world, setWorld] = useState<WorldType>("earth");
+  // Initialise world from URL hash so the state is set before first render
+  // (safe because useState initialiser runs only once, client-side)
+  const [world, setWorld] = useState<WorldType>(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#/sun") return "sun";
+    return "earth";
+  });
+
+  // ── World info card ──────────────────────────────────────────────────────
+  // null = closed;  "earth" | "sun" = open with that world's data
+  const [infoCardWorld, setInfoCardWorld] = useState<"earth" | "sun" | null>(null);
+
+  // Live flare snapshot — read once from XRayGauge mock data so the Sun card
+  // can show a "LIVE" badge without a real API call.
+  const MOCK_FLARE = { classLabel: "M", flux: "2.4e-5" } as const;
 
   const [rawTleText, setRawTleText] = useState<string>("");
   const [satelliteCount, setSatelliteCount] = useState<number>(1000);
@@ -73,11 +88,36 @@ export default function RadarPage() {
   const handleSelectWorld = useCallback((newWorld: WorldType) => {
     setWorld(newWorld);
     applyWorldTheme(newWorld);
+
+    // ── URL hash + browser tab title ────────────────────────────────────────
+    if (newWorld === "earth") {
+      document.title = "Earth – Basic Facts | OURE RADAR";
+      history.replaceState(null, "", "#/earth");
+      // Open card (or reopen if clicking the same tab again)
+      setInfoCardWorld("earth");
+    } else if (newWorld === "sun") {
+      document.title = "The Sun – Basic Facts | OURE RADAR";
+      history.replaceState(null, "", "#/sun");
+      setInfoCardWorld("sun");
+    } else {
+      document.title = "OURE // RADAR";
+      history.replaceState(null, "", location.pathname);
+      setInfoCardWorld(null);
+    }
   }, []);
 
   // Initial Theme Setup & Clock
   useEffect(() => {
-    applyWorldTheme("earth");
+    // Apply theme that matches the world initialised from the URL hash
+    const hash = location.hash;
+    if (hash === "#/sun") {
+      applyWorldTheme("sun");
+      document.title = "The Sun – Basic Facts | OURE RADAR";
+    } else {
+      applyWorldTheme("earth");
+      document.title = "Earth – Basic Facts | OURE RADAR";
+      history.replaceState(null, "", "#/earth");
+    }
 
     const updateTime = () => {
       setUtcTime(new Date().toISOString().slice(11, 19) + " UTC");
@@ -766,7 +806,15 @@ export default function RadarPage() {
               </div>
             </div>
 
-            <div className="h-[460px] w-full md:h-[540px]">
+            <div
+              className="h-[460px] w-full md:h-[540px] cursor-pointer"
+              onClick={() => {
+                if (world === "earth" || world === "sun") {
+                  setInfoCardWorld((prev) => (prev === world ? null : world));
+                }
+              }}
+              title={world !== "moon" ? `Click to view ${world === "earth" ? "Earth" : "Sun"} facts` : undefined}
+            >
               <Globe
                 positionsRef={positionsRef}
                 simTimeRef={simTimeRef}
@@ -788,6 +836,15 @@ export default function RadarPage() {
           </section>
         </main>
       </div>
+
+      {/* ── World Info Card (portal-like fixed overlay) ── */}
+      {infoCardWorld && (
+        <WorldInfoCard
+          info={WORLD_INFO[infoCardWorld]}
+          onClose={() => setInfoCardWorld(null)}
+          flare={infoCardWorld === "sun" ? MOCK_FLARE : null}
+        />
+      )}
     </div>
   );
 }
