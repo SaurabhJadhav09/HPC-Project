@@ -1,31 +1,99 @@
 @import "tailwindcss";
 
-:root {
-  --background: #020617;
-  --foreground: #f8fafc;
+:root,
+[data-world="moon"] {
+  --bg: #020617;
+  --panel-bg: rgba(15, 23, 42, 0.75);
+  --panel-border: rgba(6, 182, 212, 0.25);
+  --accent: #06b6d4;
+  --accent-soft: rgba(6, 182, 212, 0.18);
+  --glow: rgba(6, 182, 212, 0.45);
+  --text: #f8fafc;
+  --text-dim: #94a3b8;
+  --badge-ok: #10b981;
 }
 
+[data-world="earth"] {
+  /* Background: deep charcoal with a faint green tint — space looking down */
+  --bg: #0a0f0b;
+  /* Panels: dark steel-gray with subtle green warmth */
+  --panel-bg: rgba(18, 26, 20, 0.82);
+  /* Borders: muted gray-green, like continental shelf edges */
+  --panel-border: rgba(100, 130, 105, 0.35);
+  /* Accent: healthy forest green — vegetation from orbit */
+  --accent: #52c454;
+  /* Accent soft: translucent green for hover states / chips */
+  --accent-soft: rgba(82, 196, 84, 0.14);
+  /* Glow: earthy green-tinted haze */
+  --glow: rgba(60, 160, 62, 0.38);
+  /* Text: near-white with the tiniest green warmth */
+  --text: #eef3ef;
+  /* Text dim: cool gray-sage — like overcast land */
+  --text-dim: #7a9480;
+  /* OK badge: lighter olive-green */
+  --badge-ok: #6fcf70;
+}
+
+[data-world="sun"] {
+  --bg: #0b0603;
+  --panel-bg: rgba(35, 18, 8, 0.78);
+  --panel-border: rgba(255, 122, 26, 0.32);
+  --accent: #ffb43a;
+  --accent-soft: rgba(255, 180, 58, 0.2);
+  --glow: rgba(255, 122, 26, 0.5);
+  --text: #fff7ed;
+  --text-dim: #fdba74;
+  --badge-ok: #f59e0b;
+}
+
+/* Global Page Base */
+html,
 body {
-  background-color: #020617;
-  color: #f8fafc;
+  background-color: var(--bg);
+  color: var(--text);
   overflow-x: hidden;
+  transition: background-color 0.4s ease, color 0.4s ease;
 }
 
-/* Custom Mission Control Scrollbar */
+/* Themed Transition Utility applied to panels, buttons, tabs, borders, glows */
+.themed-transition {
+  transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+/* Accessibility: Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.001s !important;
+    animation-duration: 0.001s !important;
+  }
+}
+
+/* Dynamic Themed Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #020617;
+  background: var(--bg);
+  transition: background-color 0.4s ease;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
+  background: var(--panel-border);
+  border-radius: 4px;
+  transition: background-color 0.4s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #0891b2;
+  background: var(--accent);
+}
+
+/* Custom Themed Range Slider */
+input[type="range"] {
+  accent-color: var(--accent);
 }

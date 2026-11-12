@@ -43,7 +43,7 @@ function CentralBody({
       case "sun":
         return "#fb923c";
       case "earth":
-        return "#4ca84a";
+        return "#5a8c5c"; // muted gray-green — like land borders from orbit
       case "moon":
       default:
         return "#0284c7";
@@ -55,7 +55,7 @@ function CentralBody({
       case "sun":
         return "#451a03";
       case "earth":
-        return "#020617";
+        return "#0d1a0e"; // very dark charcoal-green — deep ocean/land
       case "moon":
       default:
         return "#020617";
@@ -67,7 +67,7 @@ function CentralBody({
       case "sun":
         return "#f97316";
       case "earth":
-        return "#6dbe6a";
+        return "#7aab7c"; // soft gray-green atmosphere rim
       case "moon":
       default:
         return "#06b6d4";
@@ -136,7 +136,7 @@ function SatellitePoints({
       case "sun":
         return "#fde047";
       case "earth":
-        return "#7ee87c";
+        return "#a8c8a9"; // light gray-green dots — neutral orbital debris
       case "moon":
       default:
         return "#38bdf8";
@@ -241,7 +241,7 @@ function SatellitePoints({
       {/* Highlight Marker A */}
       <mesh ref={markerARef} visible={false}>
         <sphereGeometry args={[0.22, 16, 16]} />
-        <meshBasicMaterial color={world === "sun" ? "#facc15" : world === "earth" ? "#4ca84a" : "#06b6d4"} />
+        <meshBasicMaterial color={world === "sun" ? "#facc15" : world === "earth" ? "#52c454" : "#06b6d4"} />
       </mesh>
 
       {/* Highlight Marker B */}
@@ -281,7 +281,7 @@ export default function Globe({
       case "sun":
         return { light: "#ffedd5", dir: "#fed7aa" };
       case "earth":
-        return { light: "#e0f2fe", dir: "#bae6fd" };
+        return { light: "#ddeedd", dir: "#b8d4ba" }; // cool gray-green starlight
       case "moon":
       default:
         return { light: "#f8fafc", dir: "#e2e8f0" };
