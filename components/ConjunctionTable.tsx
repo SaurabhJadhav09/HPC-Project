@@ -51,37 +51,69 @@ export default function ConjunctionTable({
   };
 
   return (
-    <div className="flex flex-col rounded-xl border border-cyan-950/80 bg-slate-900/50 backdrop-blur-md shadow-[0_0_25px_rgba(6,182,212,0.04)]">
-      <div className="flex items-center justify-between border-b border-cyan-950/80 px-4 py-3 sm:px-5">
+    <div
+      style={{
+        backgroundColor: "var(--panel-bg)",
+        borderColor: "var(--panel-border)",
+        boxShadow: "0 0 25px var(--glow)",
+      }}
+      className="flex flex-col rounded-xl border backdrop-blur-md themed-transition"
+    >
+      {/* Header */}
+      <div
+        style={{ borderColor: "var(--panel-border)" }}
+        className="flex items-center justify-between border-b px-4 py-3 sm:px-5 themed-transition"
+      >
         <div className="flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-cyan-400" />
-          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+          <AlertCircle
+            style={{ color: "var(--accent)" }}
+            className="h-4 w-4 themed-transition"
+          />
+          <h3
+            style={{ color: "var(--text)" }}
+            className="font-mono text-xs font-bold uppercase tracking-wider themed-transition"
+          >
             Top 5 Closest Approaches
           </h3>
         </div>
-        <span className="font-mono text-[11px] text-slate-400">
+        <span
+          style={{ color: "var(--text-dim)" }}
+          className="font-mono text-[11px] themed-transition"
+        >
           {conjunctions.length > 0
             ? `${conjunctions.length} ranked pairs`
             : "No active screen"}
         </span>
       </div>
 
+      {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-cyan-950/80 bg-slate-950/50 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <tr
+              style={{
+                borderColor: "var(--panel-border)",
+                backgroundColor: "var(--bg)",
+                color: "var(--text-dim)",
+              }}
+              className="border-b font-mono text-[10px] uppercase tracking-wider themed-transition"
+            >
               <th className="px-4 py-2 sm:px-5">Sat A</th>
               <th className="px-4 py-2">Sat B</th>
               <th className="px-4 py-2 text-right font-mono">Miss Distance</th>
               <th className="px-4 py-2 text-center">Risk Level</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-cyan-950/40 font-sans">
+          <tbody
+            style={{ borderColor: "var(--panel-border)" }}
+            className="divide-y divide-[var(--panel-border)] font-sans themed-transition"
+          >
             {conjunctions.length === 0 ? (
               <tr>
                 <td
                   colSpan={4}
-                  className="px-4 py-8 text-center font-mono text-xs text-slate-500"
+                  style={{ color: "var(--text-dim)" }}
+                  className="px-4 py-8 text-center font-mono text-xs themed-transition"
                 >
                   Click &quot;Run screening&quot; to compute pairwise conjunctions from live positions.
                 </td>
@@ -107,19 +139,31 @@ export default function ConjunctionTable({
                         onSelectPair([row.a, row.b]);
                       }
                     }}
-                    className={`cursor-pointer transition-all ${
+                    style={{
+                      backgroundColor: isSelected ? "var(--accent-soft)" : "transparent",
+                    }}
+                    className={`cursor-pointer themed-transition ${
                       isSelected
-                        ? "bg-cyan-950/60 ring-1 ring-inset ring-cyan-500/40 font-medium text-slate-100"
-                        : "text-slate-300 hover:bg-cyan-950/20"
+                        ? "font-medium ring-1 ring-inset ring-[var(--accent)]"
+                        : "hover:bg-[var(--accent-soft)]"
                     }`}
                   >
                     <td className="px-4 py-2.5 sm:px-5">
                       <div className="flex items-center gap-1.5">
-                        <Satellite className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-                        <span className="font-mono text-xs text-cyan-300 truncate max-w-[140px] sm:max-w-[180px]">
+                        <Satellite
+                          style={{ color: "var(--accent)" }}
+                          className="h-3.5 w-3.5 shrink-0 themed-transition"
+                        />
+                        <span
+                          style={{ color: "var(--accent)" }}
+                          className="font-mono text-xs font-semibold truncate max-w-[140px] sm:max-w-[180px] themed-transition"
+                        >
                           {nameA}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span
+                          style={{ color: "var(--text-dim)" }}
+                          className="text-[10px] font-mono themed-transition"
+                        >
                           [{row.a}]
                         </span>
                       </div>
@@ -128,20 +172,34 @@ export default function ConjunctionTable({
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1.5">
                         <Zap className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-                        <span className="font-mono text-xs text-slate-300 truncate max-w-[140px] sm:max-w-[180px]">
+                        <span
+                          style={{ color: "var(--text)" }}
+                          className="font-mono text-xs truncate max-w-[140px] sm:max-w-[180px] themed-transition"
+                        >
                           {nameB}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span
+                          style={{ color: "var(--text-dim)" }}
+                          className="text-[10px] font-mono themed-transition"
+                        >
                           [{row.b}]
                         </span>
                       </div>
                     </td>
 
                     <td className="px-4 py-2.5 text-right font-mono text-xs">
-                      <span className="text-cyan-400 font-semibold">
+                      <span
+                        style={{ color: "var(--accent)" }}
+                        className="font-semibold themed-transition"
+                      >
                         {row.distKm.toFixed(3)}
                       </span>{" "}
-                      <span className="text-[10px] text-slate-400">km</span>
+                      <span
+                        style={{ color: "var(--text-dim)" }}
+                        className="text-[10px] themed-transition"
+                      >
+                        km
+                      </span>
                     </td>
 
                     <td className="px-4 py-2.5 text-center">
@@ -156,11 +214,19 @@ export default function ConjunctionTable({
       </div>
 
       {selectedPair && (
-        <div className="flex items-center justify-between border-t border-cyan-950/80 bg-cyan-950/30 px-4 py-2 font-mono text-[11px] text-cyan-300 sm:px-5">
+        <div
+          style={{
+            borderColor: "var(--panel-border)",
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+          className="flex items-center justify-between border-t px-4 py-2 font-mono text-[11px] sm:px-5 themed-transition"
+        >
           <span>Active target pair locked onto 3D Globe</span>
           <button
             onClick={() => onSelectPair(null)}
-            className="text-[10px] text-slate-400 hover:text-cyan-300 underline"
+            style={{ color: "var(--text-dim)" }}
+            className="text-[10px] hover:underline themed-transition"
           >
             Clear Highlight
           </button>

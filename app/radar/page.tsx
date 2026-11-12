@@ -556,33 +556,25 @@ export default function RadarPage() {
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
           {/* Top Live Stat Cards */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Card 1 */}
+
+            {/* Card 1 — Ocean Blue accent */}
             <div
               style={{
                 backgroundColor: "var(--panel-bg)",
                 borderColor: "var(--panel-border)",
-                boxShadow: "0 0 20px var(--glow)",
+                boxShadow: "0 0 22px var(--glow)",
               }}
               className="rounded-xl border p-4 backdrop-blur-md themed-transition"
             >
-              <div
-                style={{ color: "var(--text-dim)" }}
-                className="flex items-center justify-between font-mono text-xs themed-transition"
-              >
+              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
                 <span>ACTIVE SATELLITES</span>
                 <Layers style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span
-                  style={{ color: "var(--text)" }}
-                  className="font-mono text-2xl font-bold themed-transition"
-                >
+                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
                   {tles.length}
                 </span>
-                <span
-                  style={{ color: "var(--accent)" }}
-                  className="font-mono text-[10px] themed-transition"
-                >
+                <span style={{ color: "var(--accent)" }} className="font-mono text-[10px] themed-transition">
                   TLE ELEMENTS
                 </span>
               </div>
@@ -591,31 +583,28 @@ export default function RadarPage() {
               </p>
             </div>
 
-            {/* Card 2 */}
+            {/* Card 2 — Forest Green accent (land / vegetation) */}
             <div
               style={{
                 backgroundColor: "var(--panel-bg)",
-                borderColor: "var(--panel-border)",
-                boxShadow: "0 0 20px var(--glow)",
+                borderColor: world === "earth" ? "rgba(62,138,46,0.55)" : "var(--panel-border)",
+                boxShadow: world === "earth" ? "0 0 22px rgba(62,138,46,0.30)" : "0 0 22px var(--glow)",
               }}
               className="rounded-xl border p-4 backdrop-blur-md themed-transition"
             >
-              <div
-                style={{ color: "var(--text-dim)" }}
-                className="flex items-center justify-between font-mono text-xs themed-transition"
-              >
+              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
                 <span>PARALLEL THREADS</span>
-                <Cpu style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
+                <Cpu
+                  style={{ color: world === "earth" ? "#4aaa35" : "var(--accent)" }}
+                  className="h-4 w-4 themed-transition"
+                />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span
-                  style={{ color: "var(--text)" }}
-                  className="font-mono text-2xl font-bold themed-transition"
-                >
+                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
                   {workerCount}
                 </span>
                 <span
-                  style={{ color: "var(--accent)" }}
+                  style={{ color: world === "earth" ? "#4aaa35" : "var(--accent)" }}
                   className="font-mono text-[10px] themed-transition"
                 >
                   WEB WORKERS
@@ -626,25 +615,25 @@ export default function RadarPage() {
               </p>
             </div>
 
-            {/* Card 3 */}
+            {/* Card 3 — Sandy Tan accent (desert / land) */}
             <div
               style={{
                 backgroundColor: "var(--panel-bg)",
-                borderColor: "var(--panel-border)",
-                boxShadow: "0 0 20px var(--glow)",
+                borderColor: world === "earth" ? "rgba(190,148,90,0.55)" : "var(--panel-border)",
+                boxShadow: world === "earth" ? "0 0 22px rgba(190,148,90,0.25)" : "0 0 22px var(--glow)",
               }}
               className="rounded-xl border p-4 backdrop-blur-md themed-transition"
             >
-              <div
-                style={{ color: "var(--text-dim)" }}
-                className="flex items-center justify-between font-mono text-xs themed-transition"
-              >
+              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
                 <span>TICK LATENCY</span>
-                <Activity style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
+                <Activity
+                  style={{ color: world === "earth" ? "#c8a06a" : "var(--accent)" }}
+                  className="h-4 w-4 themed-transition"
+                />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span
-                  style={{ color: "var(--accent)" }}
+                  style={{ color: world === "earth" ? "#c8a06a" : "var(--accent)" }}
                   className="font-mono text-2xl font-bold themed-transition"
                 >
                   {latencyMs > 0 ? `${latencyMs} ms` : "MEASURING..."}
@@ -655,37 +644,28 @@ export default function RadarPage() {
               </p>
             </div>
 
-            {/* Card 4 */}
+            {/* Card 4 — Ocean Blue accent */}
             <div
               style={{
                 backgroundColor: "var(--panel-bg)",
                 borderColor: "var(--panel-border)",
-                boxShadow: "0 0 20px var(--glow)",
+                boxShadow: "0 0 22px var(--glow)",
               }}
               className="rounded-xl border p-4 backdrop-blur-md themed-transition"
             >
-              <div
-                style={{ color: "var(--text-dim)" }}
-                className="flex items-center justify-between font-mono text-xs themed-transition"
-              >
+              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
                 <span>THROUGHPUT</span>
                 <Gauge style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span
-                  style={{ color: "var(--text)" }}
-                  className="font-mono text-2xl font-bold themed-transition"
-                >
+                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
                   {throughputSatsPerSec.toLocaleString()}
                 </span>
-                <span
-                  style={{ color: "var(--accent)" }}
-                  className="font-mono text-[10px] themed-transition"
-                >
+                <span style={{ color: "var(--accent)" }} className="font-mono text-[10px] themed-transition">
                   SATS/SEC
                 </span>
               </div>
-              <p className="mt-1 text-[11px] font-mono flex items-center gap-1 text-emerald-400">
+              <p className="mt-1 text-[11px] font-mono flex items-center gap-1" style={{ color: "var(--badge-ok)" }}>
                 <Radio className="h-3 w-3 animate-pulse" />
                 <span>Zero frame drop</span>
               </p>

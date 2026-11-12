@@ -14,33 +14,32 @@
 }
 
 [data-world="earth"] {
-  /* ── Background ──────────────────────────────────────────────────── */
-  /* Deep space navy — Earth seen from orbit at night                  */
-  --bg: #020c1b;
+  /* ── BACKGROUND ──────────────────────────────────────────────────── */
+  /* Deep midnight-blue — deep ocean at night, seen from orbit          */
+  --bg: #03101e;
 
-  /* ── Panels ──────────────────────────────────────────────────────── */
-  /* Dark ocean-depth glass                                             */
-  --panel-bg: rgba(4, 16, 38, 0.86);
+  /* ── PANELS ──────────────────────────────────────────────────────── */
+  /* Rich ocean-blue glass — Atlantic deep water                        */
+  --panel-bg: rgba(6, 24, 54, 0.90);
 
-  /* ── Borders ─────────────────────────────────────────────────────── */
-  /* Ocean blue coastal-shelf hue                                       */
-  --panel-border: rgba(27, 108, 189, 0.40);
+  /* ── BORDERS ─────────────────────────────────────────────────────── */
+  /* Sandy-tan border — Saharan coastline meets ocean                   */
+  --panel-border: rgba(190, 148, 90, 0.42);
 
-  /* ── Accent (Ocean Blue) ─────────────────────────────────────────── */
-  /* Dominant Blue Marble ocean — Atlantic/Pacific                      */
-  --accent: #2278d8;
-  --accent-soft: rgba(34, 120, 216, 0.15);
-  --glow: rgba(20, 90, 185, 0.50);
+  /* ── ACCENT: OCEAN BLUE ──────────────────────────────────────────── */
+  --accent: #1e7fe8;
+  --accent-soft: rgba(30, 127, 232, 0.16);
+  --glow: rgba(15, 90, 200, 0.55);
 
-  /* ── Text ────────────────────────────────────────────────────────── */
-  /* Cloud-white primary text                                           */
-  --text: #eef4fb;
-  /* Sandy-tan secondary — Sahara/Arabian desert tones from the image  */
+  /* ── TEXT ────────────────────────────────────────────────────────── */
+  /* Primary: crisp cloud-white                                         */
+  --text: #eef5fc;
+  /* Secondary: warm sandy-tan — Sahara / Arabian desert from the image */
   --text-dim: #c8a06a;
 
-  /* ── Badge (Forest Green) ────────────────────────────────────────── */
-  /* Central-Africa / Europe vegetation green from the image           */
-  --badge-ok: #4a8a3a;
+  /* ── BADGE ───────────────────────────────────────────────────────── */
+  /* Forest green — Africa's vegetation belt from the image             */
+  --badge-ok: #3e8a2e;
 }
 
 [data-world="sun"] {

@@ -58,3 +58,4 @@ export const WORLD_INFO: Record<"earth" | "sun", WorldInfo> = {
     safetyNote: "Never look at the Sun without certified solar filters.",
   },
 };
+
