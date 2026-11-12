@@ -14,24 +14,33 @@
 }
 
 [data-world="earth"] {
-  /* Background: deep charcoal with a faint green tint — space looking down */
-  --bg: #0a0f0b;
-  /* Panels: dark steel-gray with subtle green warmth */
-  --panel-bg: rgba(18, 26, 20, 0.82);
-  /* Borders: muted gray-green, like continental shelf edges */
-  --panel-border: rgba(100, 130, 105, 0.35);
-  /* Accent: healthy forest green — vegetation from orbit */
-  --accent: #52c454;
-  /* Accent soft: translucent green for hover states / chips */
-  --accent-soft: rgba(82, 196, 84, 0.14);
-  /* Glow: earthy green-tinted haze */
-  --glow: rgba(60, 160, 62, 0.38);
-  /* Text: near-white with the tiniest green warmth */
-  --text: #eef3ef;
-  /* Text dim: cool gray-sage — like overcast land */
-  --text-dim: #7a9480;
-  /* OK badge: lighter olive-green */
-  --badge-ok: #6fcf70;
+  /* ── Background ──────────────────────────────────────────────────── */
+  /* Deep space navy — Earth seen from orbit at night                  */
+  --bg: #020c1b;
+
+  /* ── Panels ──────────────────────────────────────────────────────── */
+  /* Dark ocean-depth glass                                             */
+  --panel-bg: rgba(4, 16, 38, 0.86);
+
+  /* ── Borders ─────────────────────────────────────────────────────── */
+  /* Ocean blue coastal-shelf hue                                       */
+  --panel-border: rgba(27, 108, 189, 0.40);
+
+  /* ── Accent (Ocean Blue) ─────────────────────────────────────────── */
+  /* Dominant Blue Marble ocean — Atlantic/Pacific                      */
+  --accent: #2278d8;
+  --accent-soft: rgba(34, 120, 216, 0.15);
+  --glow: rgba(20, 90, 185, 0.50);
+
+  /* ── Text ────────────────────────────────────────────────────────── */
+  /* Cloud-white primary text                                           */
+  --text: #eef4fb;
+  /* Sandy-tan secondary — Sahara/Arabian desert tones from the image  */
+  --text-dim: #c8a06a;
+
+  /* ── Badge (Forest Green) ────────────────────────────────────────── */
+  /* Central-Africa / Europe vegetation green from the image           */
+  --badge-ok: #4a8a3a;
 }
 
 [data-world="sun"] {
