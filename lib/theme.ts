@@ -128,7 +128,7 @@ export function applyWorldTheme(world: WorldType, sunKelvin: number = 5778): str
     root.style.removeProperty("--text-dim");
 
     if (world === "earth") {
-      currentAccent = "#2278d8"; // Blue Marble ocean blue
+      currentAccent = "#1878d8"; // Blue Marble ocean blue
     } else {
       currentAccent = "#06b6d4";
     }

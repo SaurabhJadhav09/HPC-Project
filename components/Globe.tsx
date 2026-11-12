@@ -41,7 +41,7 @@ function CentralBody({
   const wireframeColor = useMemo(() => {
     switch (world) {
       case "sun":  return "#fb923c";
-      case "earth": return "#1b5fa8"; // deep ocean blue grid — Atlantic hue
+      case "earth": return "#1560a8"; // deep Atlantic ocean blue
       case "moon":
       default:     return "#0284c7";
     }
@@ -50,7 +50,7 @@ function CentralBody({
   const coreColor = useMemo(() => {
     switch (world) {
       case "sun":  return "#451a03";
-      case "earth": return "#020e22"; // deep ocean trench navy
+      case "earth": return "#020e22"; // deep ocean trench
       case "moon":
       default:     return "#020617";
     }
@@ -59,7 +59,7 @@ function CentralBody({
   const atmosphereColor = useMemo(() => {
     switch (world) {
       case "sun":  return "#f97316";
-      case "earth": return "#90c4ee"; // pale sky-blue limb glow — just like horizon from orbit
+      case "earth": return "#80c0e8"; // pale sky-blue limb glow — horizon from orbit
       case "moon":
       default:     return "#06b6d4";
     }
@@ -127,7 +127,7 @@ function SatellitePoints({
       case "sun":
         return "#fde047";
       case "earth":
-        return "#b8d8f4"; // soft cloud-white blue — orbital debris against ocean
+        return "#b8d4f0"; // pale cloud-white orbital debris dots
       case "moon":
       default:
         return "#38bdf8";
@@ -272,7 +272,7 @@ export default function Globe({
       case "sun":
         return { light: "#ffedd5", dir: "#fed7aa" };
       case "earth":
-        return { light: "#c8dff5", dir: "#90bfe8" }; // cloud-white & ocean-blue sunlight
+        return { light: "#c0daf5", dir: "#88bce8" }; // cloud-white & ocean-blue sunlight
       case "moon":
       default:
         return { light: "#f8fafc", dir: "#e2e8f0" };
