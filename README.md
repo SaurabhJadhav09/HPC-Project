@@ -1,41 +1,111 @@
-<<<<<<< HEAD
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HPC Course Project – Earth, Sun & Moon Visualization
 
-## Getting Started
+## 🌍 Project Overview
 
-First, run the development server:
+HPC-Project is an interactive web-based visualization system designed to display and explore three important celestial objects: **Earth, Sun, and Moon**.
+
+The project provides a mission-control-style dashboard with 3D visualizations, scientific information, and interactive controls. Users can explore celestial objects, observe their surfaces, and view relevant information through a modern interface.
+
+## ✨ Features
+
+- **3D Earth Visualization:** Explore Earth with realistic oceans, continents, and surface textures.
+- **3D Sun Visualization:** View the Sun with its solar surface and glowing appearance.
+- **3D Moon Visualization:** Explore the Moon's surface and craters.
+- **360° Rotation:** Rotate and explore the complete spherical objects.
+- **Interactive Dashboard:** Switch between Earth, Sun, and Moon.
+- **Scientific Information:** Display important facts and measurements about each celestial object.
+- **Mission Control Interface:** Monitor information through dashboard cards and panels.
+- **Interactive Controls:** Explore the 3D objects using available viewing controls.
+
+## 🛠️ Technologies Used
+
+- Next.js
+- React.js
+- JavaScript / TypeScript (depending on project configuration)
+- HTML
+- CSS
+- 3D visualization technology
+
+## 📁 Project Structure
+
+```text
+HPC-Project/
+│
+├── app/
+│   ├── page.tsx
+│   ├── layout.tsx
+│   └── globals.css
+│
+├── public/
+│   └── images and textures
+│
+├── package.json
+├── package-lock.json
+├── next.config.ts
+└── README.md
+```
+
+*Note: The structure above is a general overview. Actual files may differ.*
+
+## ⚙️ Installation and Setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/SaurabhJadhav09/HPC-Project.git
+```
+
+### 2. Navigate to the project directory
+
+```bash
+cd HPC-Project
+```
+
+### 3. Install dependencies
+
+```bash
+npm install
+```
+
+### 4. Start the development server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 5. Open in your browser
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Visit:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```text
+http://localhost:3000
+```
 
-## Learn More
+## 🚀 Build for Production
 
-To learn more about Next.js, take a look at the following resources:
+To create a production build:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+To run the production application:
 
-## Deploy on Vercel
+```bash
+npm start
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 🎯 Project Objective
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-=======
-# HPC-Project
-HPC Course Project
->>>>>>> origin/main
+The main objective of this project is to develop an interactive visualization platform that combines modern web technologies and 3D graphics to explore celestial objects and present scientific information through a user-friendly dashboard.
+
+## 👥 Team
+
+**Project:** HPC Course Project
+
+**GitHub Repository:**  
+https://github.com/SaurabhJadhav09/HPC-Project
+
+## 📄 License
+
+This project is developed for academic and educational purposes.
