@@ -6,6 +6,7 @@ import { WorkerResultMessage } from "../workers/propagator.worker";
 
 export interface PropagationState {
   positionsRef: React.MutableRefObject<Float32Array>;
+  velocitiesRef: React.MutableRefObject<Float32Array>;
   simTimeRef: React.MutableRefObject<number>;
   latencyMs: number;
 }
@@ -16,6 +17,7 @@ export function usePropagation(
   speed: number
 ): PropagationState {
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
+  const velocitiesRef = useRef<Float32Array>(new Float32Array(0));
   const simTimeRef = useRef<number>(0);
   const [latencyMs, setLatencyMs] = useState<number>(0);
 
@@ -36,6 +38,7 @@ export function usePropagation(
 
     // Allocate flat Float32Array
     positionsRef.current = new Float32Array(totalSats * 3);
+    velocitiesRef.current = new Float32Array(totalSats * 3);
 
     // Number of workers to spawn (clamped between 1 and workerCount)
     const effectiveWorkers = Math.max(1, Math.min(workerCount, totalSats));
@@ -81,11 +84,14 @@ export function usePropagation(
     // Message handler for worker responses
     workers.forEach((worker) => {
       worker.onmessage = (event: MessageEvent<WorkerResultMessage>) => {
-        const { positions, workerIndex } = event.data;
+        const { positions, velocities, workerIndex } = event.data;
         const range = ranges[workerIndex];
 
         if (range && positions) {
           positionsRef.current.set(positions, range.start * 3);
+        }
+        if (range && velocities && velocitiesRef.current) {
+          velocitiesRef.current.set(velocities, range.start * 3);
         }
 
         pendingWorkers--;
@@ -135,5 +141,5 @@ export function usePropagation(
     };
   }, [tles, workerCount]);
 
-  return { positionsRef, simTimeRef, latencyMs };
+  return { positionsRef, velocitiesRef, simTimeRef, latencyMs };
 }

@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "satellite-browser/*": ["./node_modules/satellite.js/dist/*"]
     }
   },
   "include": [

@@ -19,6 +19,7 @@
 
 # production
 /build
+/hpc/build/
 
 # misc
 .DS_Store

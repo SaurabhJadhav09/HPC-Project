@@ -1,111 +1,71 @@
-# HPC Course Project – Earth, Sun & Moon Visualization
+# OURE — Earth Monitoring and HPC Benchmarks
 
-## 🌍 Project Overview
+OURE combines an Earth-and-satellite visualization with native CPU benchmarks for SGP4 orbit propagation and satellite collision screening.
 
-HPC-Project is an interactive web-based visualization system designed to display and explore three important celestial objects: **Earth, Sun, and Moon**.
+## Web application
 
-The project provides a mission-control-style dashboard with 3D visualizations, scientific information, and interactive controls. Users can explore celestial objects, observe their surfaces, and view relevant information through a modern interface.
-
-## ✨ Features
-
-- **3D Earth Visualization:** Explore Earth with realistic oceans, continents, and surface textures.
-- **3D Sun Visualization:** View the Sun with its solar surface and glowing appearance.
-- **3D Moon Visualization:** Explore the Moon's surface and craters.
-- **360° Rotation:** Rotate and explore the complete spherical objects.
-- **Interactive Dashboard:** Switch between Earth, Sun, and Moon.
-- **Scientific Information:** Display important facts and measurements about each celestial object.
-- **Mission Control Interface:** Monitor information through dashboard cards and panels.
-- **Interactive Controls:** Explore the 3D objects using available viewing controls.
-
-## 🛠️ Technologies Used
-
-- Next.js
-- React.js
-- JavaScript / TypeScript (depending on project configuration)
-- HTML
-- CSS
-- 3D visualization technology
-
-## 📁 Project Structure
-
-```text
-HPC-Project/
-│
-├── app/
-│   ├── page.tsx
-│   ├── layout.tsx
-│   └── globals.css
-│
-├── public/
-│   └── images and textures
-│
-├── package.json
-├── package-lock.json
-├── next.config.ts
-└── README.md
-```
-
-*Note: The structure above is a general overview. Actual files may differ.*
-
-## ⚙️ Installation and Setup
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/SaurabhJadhav09/HPC-Project.git
-```
-
-### 2. Navigate to the project directory
-
-```bash
-cd HPC-Project
-```
-
-### 3. Install dependencies
-
-```bash
+```powershell
 npm install
-```
-
-### 4. Start the development server
-
-```bash
 npm run dev
 ```
 
-### 5. Open in your browser
+Open `http://localhost:3000`. The Earth monitor is at `/radar`; the HPC results dashboard is at `/hpc`.
 
-Visit:
+The monitor retains the existing Earth model, textures, lighting, satellite/orbit rendering, TLE input, JavaScript SGP4 propagation, browser workers, and collision detection. The Sun and Moon models and their related interface have been removed.
 
-```text
-http://localhost:3000
+The `/hpc` dashboard reads measured rows from `public/data/hpc-results.csv`. It supports workload and implementation filters, speedup/efficiency/scalability charts, CSV download, and benchmark command generation. It does not run native binaries from the browser; run benchmarks locally or on a cluster, then refresh the dashboard to load the results.
+
+## Native benchmark requirements
+
+- C++17 compiler (`g++` recommended)
+- OpenMP support in that compiler
+- Node.js and the installed npm dependencies, for JavaScript reference generation
+
+Build and run the native self-tests:
+
+```powershell
+npm run hpc:build
+npm run hpc:test
 ```
 
-## 🚀 Build for Production
+`hpc:test` builds the executable and checks collision-pair uniqueness, invalid positions, spatial-grid parity, and OpenMP parity.
 
-To create a production build:
+Run five-repeat benchmarks (the minimum accepted repetition count):
+
+```powershell
+# Sequential SGP4, validating positions against satellite.js
+npm run hpc:benchmark -- --workload propagation --implementation sequential --algorithm sgp4 --count 500 --threads 1 --repetitions 5
+
+# OpenMP SGP4 with four threads
+npm run hpc:benchmark -- --workload propagation --implementation openmp --algorithm sgp4 --count 500 --threads 4 --repetitions 5
+
+# Sequential all-pairs collision screening
+npm run hpc:benchmark -- --workload collisions --implementation sequential --algorithm brute_force --count 500 --threads 1 --repetitions 5
+
+# OpenMP spatial-grid collision screening with four threads
+npm run hpc:benchmark -- --workload collisions --implementation openmp --algorithm spatial_grid --count 500 --threads 4 --repetitions 5
+```
+
+The benchmark defaults to `public/data/active.txt`, the epoch `2026-12-01T00:00:00Z`, a 50 km screening distance, and appending results to `public/data/hpc-results.csv`. Options include `--tle`, `--epoch`, `--threshold-km`, `--results`, and `--positions-out`. Use `--results` to write to a separate file instead of appending to the dashboard's data file.
+
+Each successful run validates SGP4 output against `satellite.js`, or checks collision results against the sequential baseline, before recording measured runtimes. CSV rows include the workload, implementation, algorithm, object count, thread count, repetitions, timing statistics, speedup, and efficiency. The results are measurements from the machine that ran the benchmark; they are not prefilled estimates.
+
+## Param Rudra / SLURM
+
+The six CPU-only job templates are in `hpc/slurm/`. Before submitting an SGP4 job, generate and transfer a JavaScript reference file with the same TLE set, object count, and epoch:
+
+```powershell
+npm run hpc:reference -- --count 500 --epoch 2026-12-01T00:00:00Z --output hpc/input/js-reference-500.csv
+```
+
+Build `hpc/build/hpc-benchmark` on the cluster with an OpenMP-capable C++17 compiler, stage the TLE and reference files, then submit a template, for example:
 
 ```bash
-npm run build
+sbatch --export=ALL,THREADS=4,SATELLITE_COUNT=500,EPOCH=2026-12-01T00:00:00Z,REFERENCE_FILE=hpc/input/js-reference-500.csv hpc/slurm/propagation-openmp.sbatch
 ```
 
-To run the production application:
+Jobs write per-job result files under `hpc/results/` by default to avoid concurrent writes to one CSV. Transfer completed results into `public/data/hpc-results.csv` (or its served equivalent) to display them in the dashboard.
 
-```bash
-npm start
-```
+## GPU status
 
-## 🎯 Project Objective
-
-The main objective of this project is to develop an interactive visualization platform that combines modern web technologies and 3D graphics to explore celestial objects and present scientific information through a user-friendly dashboard.
-
-## 👥 Team
-
-**Project:** HPC Course Project
-
-**GitHub Repository:**  
-https://github.com/SaurabhJadhav09/HPC-Project
-
-## 📄 License
-
-This project is developed for academic and educational purposes.
+The required implementations are CPU sequential and OpenMP. This project has no CUDA or WebGPU benchmark backend; the browser collision UI does not claim GPU acceleration. Although an NVIDIA GPU is present on the development machine, the CUDA compiler/toolkit needed to build and validate a GPU implementation was unavailable, so no GPU path is offered.

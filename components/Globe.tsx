@@ -5,16 +5,26 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Stars, useTexture } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
-import { gstime } from "satellite.js";
-import { WorldType } from "@/lib/theme";
+import { gstime } from "../lib/satellite";
 import { RotateCcw, Pause, Play } from "lucide-react";
+
+export interface CollisionEventVisual {
+  objectA: number;
+  objectB: number;
+  distance: number;
+  riskLevel: "high" | "medium" | "low";
+  timeOfClosestApproach?: number;
+  relativeSpeed?: number;
+  isDirectCollision?: boolean;
+}
 
 export interface GlobeProps {
   positionsRef: React.MutableRefObject<Float32Array>;
   simTimeRef: React.MutableRefObject<number>;
   count: number;
   pair: [number, number] | null;
-  world?: WorldType;
+  collisionEvents?: CollisionEventVisual[];
+  focusedObject?: number | null;
 }
 
 const SCALE = 1 / 1000;
@@ -108,148 +118,9 @@ function EarthSphere({
   );
 }
 
-/* ══════════════════════════════════════════════════════════════════
-   2. SUN — Full 360° Self-Luminous Star with Dynamic Corona Pulses
-══════════════════════════════════════════════════════════════════ */
-function SunSphere({ isPaused }: { isPaused: boolean }) {
-  const sunGroupRef = useRef<THREE.Group>(null);
-  const corona1Ref  = useRef<THREE.Mesh>(null);
-  const corona2Ref  = useRef<THREE.Mesh>(null);
-  const corona3Ref  = useRef<THREE.Mesh>(null);
-
-  const sunMap = useTexture("/textures/sun_equirect.jpg");
-
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-
-    if (!isPaused && sunGroupRef.current) {
-      sunGroupRef.current.rotation.y += 0.0015;
-    }
-
-    // Solar flare / corona pulsations
-    if (corona1Ref.current) {
-      const scale1 = 1 + Math.sin(t * 1.3) * 0.025 + Math.cos(t * 2.1) * 0.015;
-      corona1Ref.current.scale.setScalar(scale1);
-      (corona1Ref.current.material as THREE.MeshBasicMaterial).opacity =
-        0.32 + Math.sin(t * 1.8) * 0.08;
-    }
-
-    if (corona2Ref.current) {
-      const scale2 = 1 + Math.cos(t * 0.8) * 0.035;
-      corona2Ref.current.scale.setScalar(scale2);
-      (corona2Ref.current.material as THREE.MeshBasicMaterial).opacity =
-        0.14 + Math.cos(t * 1.2) * 0.04;
-    }
-
-    if (corona3Ref.current) {
-      const scale3 = 1 + Math.sin(t * 0.5) * 0.05;
-      corona3Ref.current.scale.setScalar(scale3);
-    }
-  });
-
-  return (
-    <group ref={sunGroupRef}>
-      {/* ── Main Solar Surface: Emissive + Map so it glows 360° without dark sides ── */}
-      <mesh>
-        <sphereGeometry args={[BODY_RADIUS, 128, 128]} />
-        <meshStandardMaterial
-          map={sunMap}
-          emissive="#ff9900"
-          emissiveMap={sunMap}
-          emissiveIntensity={1.05}
-          roughness={0.9}
-          metalness={0.0}
-        />
-      </mesh>
-
-      {/* ── Inner Corona Layer ── */}
-      <mesh ref={corona1Ref}>
-        <sphereGeometry args={[BODY_RADIUS * 1.05, 64, 64]} />
-        <meshBasicMaterial
-          color="#ffb703"
-          transparent
-          opacity={0.32}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* ── Mid Corona Layer ── */}
-      <mesh ref={corona2Ref}>
-        <sphereGeometry args={[BODY_RADIUS * 1.18, 64, 64]} />
-        <meshBasicMaterial
-          color="#fb8500"
-          transparent
-          opacity={0.14}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* ── Outer Solar Atmosphere Glow ── */}
-      <mesh ref={corona3Ref}>
-        <sphereGeometry args={[BODY_RADIUS * 1.45, 48, 48]} />
-        <meshBasicMaterial
-          color="#d90429"
-          transparent
-          opacity={0.045}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════════
-   3. MOON — Full 360° Rocky Sphere with Craters, Maria & Ridges
-══════════════════════════════════════════════════════════════════ */
-function MoonSphere({ isPaused }: { isPaused: boolean }) {
-  const moonGroupRef = useRef<THREE.Group>(null);
-
-  const moonMap = useTexture("/textures/moon_equirect.jpg");
-
-  useFrame(() => {
-    if (!isPaused && moonGroupRef.current) {
-      moonGroupRef.current.rotation.y += 0.0006;
-    }
-  });
-
-  return (
-    <group ref={moonGroupRef}>
-      {/* ── Full 360° Lunar Sphere ── */}
-      <mesh castShadow receiveShadow>
-        <sphereGeometry args={[BODY_RADIUS, 128, 128]} />
-        <meshStandardMaterial
-          map={moonMap}
-          roughness={0.92}
-          metalness={0.02}
-        />
-      </mesh>
-
-      {/* ── Subtle Lunar Exosphere Haze (DepthWrite=false) ── */}
-      <mesh>
-        <sphereGeometry args={[BODY_RADIUS * 1.018, 48, 48]} />
-        <meshBasicMaterial
-          color="#94a3b8"
-          transparent
-          opacity={0.04}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-    </group>
-  );
-}
-
 /* ── Fallback Wireframe while textures stream in ── */
-function PlanetaryFallback({ world }: { world: WorldType }) {
+function EarthFallback() {
   const meshRef = useRef<THREE.Mesh>(null);
-  const color = world === "sun" ? "#f59e0b" : world === "earth" ? "#38bdf8" : "#94a3b8";
 
   useFrame(() => {
     if (meshRef.current) meshRef.current.rotation.y += 0.005;
@@ -258,26 +129,63 @@ function PlanetaryFallback({ world }: { world: WorldType }) {
   return (
     <mesh ref={meshRef}>
       <sphereGeometry args={[BODY_RADIUS, 32, 32]} />
-      <meshBasicMaterial color={color} wireframe transparent opacity={0.35} />
+      <meshBasicMaterial color="#38bdf8" wireframe transparent opacity={0.35} />
     </mesh>
   );
 }
 
 /* ══════════════════════════════════════════════════════════════════
-   Dispatcher: Selects the active planetary sphere
+   Camera Focus Controller for Conjunction Tracking
 ══════════════════════════════════════════════════════════════════ */
-function CentralAstronomicalBody({
-  simTimeRef,
-  world,
-  isPaused,
+function CameraFocusController({
+  positionsRef,
+  pair,
+  focusedObject,
+  controlsRef,
 }: {
-  simTimeRef: React.MutableRefObject<number>;
-  world: WorldType;
-  isPaused: boolean;
+  positionsRef: React.MutableRefObject<Float32Array>;
+  pair: [number, number] | null;
+  focusedObject: number | null | undefined;
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
 }) {
-  if (world === "sun")  return <SunSphere  isPaused={isPaused} />;
-  if (world === "moon") return <MoonSphere isPaused={isPaused} />;
-  return <EarthSphere simTimeRef={simTimeRef} isPaused={isPaused} />;
+  const targetVec = useRef(new THREE.Vector3(0, 0, 0));
+  const isFocusing = useRef(false);
+
+  useFrame(({ camera }) => {
+    if (!controlsRef.current) return;
+
+    let targetIdx: number | null = null;
+    if (pair) targetIdx = pair[0];
+    else if (typeof focusedObject === 'number' && focusedObject >= 0) targetIdx = focusedObject;
+
+    if (targetIdx !== null) {
+      const src = positionsRef.current;
+      const o = targetIdx * 3;
+      if (src && o + 2 < src.length) {
+        const x = src[o], y = src[o + 1], z = src[o + 2];
+        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+          const sx = x * SCALE, sy = z * SCALE, sz = -y * SCALE;
+          targetVec.current.set(sx, sy, sz);
+          isFocusing.current = true;
+        }
+      }
+    }
+
+    if (isFocusing.current) {
+      // Smoothly lerp OrbitControls target to focused satellite position
+      controlsRef.current.target.lerp(targetVec.current, 0.08);
+
+      // Maintain a safe camera distance (approx 4.5 units from target)
+      const dist = camera.position.distanceTo(controlsRef.current.target);
+      if (dist > 7.0) {
+        const dir = new THREE.Vector3().subVectors(camera.position, controlsRef.current.target).normalize();
+        const desiredPos = new THREE.Vector3().copy(controlsRef.current.target).addScaledVector(dir, 6.0);
+        camera.position.lerp(desiredPos, 0.05);
+      }
+    }
+  });
+
+  return null;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -287,28 +195,26 @@ function SatelliteFleet({
   positionsRef,
   count,
   pair,
-  world = "earth",
+  collisionEvents = [],
 }: {
   positionsRef: React.MutableRefObject<Float32Array>;
   count: number;
   pair: [number, number] | null;
-  world?: WorldType;
+  collisionEvents?: CollisionEventVisual[];
 }) {
   const pointsRef  = useRef<THREE.Points>(null);
   const markerARef = useRef<THREE.Mesh>(null);
   const markerBRef = useRef<THREE.Mesh>(null);
   const lineRef    = useRef<THREE.Line>(null);
+  const multiLinesRef = useRef<THREE.LineSegments>(null);
 
   const sceneBuffer = useMemo(() => new Float32Array(count * 3), [count]);
 
-  const dotColor = useMemo(() => {
-    switch (world) {
-      case "sun":  return "#fef08a";
-      case "earth": return "#93c5fd";
-      case "moon":
-      default:     return "#38bdf8";
-    }
-  }, [world]);
+  const dotColor = "#93c5fd";
+
+  // Max 32 simultaneous conjunction visual lines
+  const multiLinePositions = useMemo(() => new Float32Array(32 * 6), []);
+  const multiLineColors = useMemo(() => new Float32Array(32 * 6), []);
 
   useFrame(() => {
     if (!pointsRef.current) return;
@@ -372,9 +278,50 @@ function SatelliteFleet({
         lineRef.current.visible = false;
       }
     }
+
+    // Update multi-collision visual lines
+    if (multiLinesRef.current && collisionEvents && collisionEvents.length > 0) {
+      const maxLines = Math.min(32, collisionEvents.length);
+      const geom = multiLinesRef.current.geometry;
+      const linePos = geom.attributes.position.array as Float32Array;
+      const lineCols = geom.attributes.color.array as Float32Array;
+
+      let validSegments = 0;
+      for (let e = 0; e < maxLines; e++) {
+        const ev = collisionEvents[e];
+        const oA = ev.objectA * 3;
+        const oB = ev.objectB * 3;
+
+        if (oA + 2 < src.length && oB + 2 < src.length) {
+          const xA = src[oA] * SCALE, yA = src[oA + 2] * SCALE, zA = -src[oA + 1] * SCALE;
+          const xB = src[oB] * SCALE, yB = src[oB + 2] * SCALE, zB = -src[oB + 1] * SCALE;
+
+          const pIdx = validSegments * 6;
+          linePos[pIdx] = xA; linePos[pIdx + 1] = yA; linePos[pIdx + 2] = zA;
+          linePos[pIdx + 3] = xB; linePos[pIdx + 4] = yB; linePos[pIdx + 5] = zB;
+
+          // Color by risk: High = Red, Med = Amber, Low = Emerald
+          const cr = ev.riskLevel === 'high' ? 0.94 : ev.riskLevel === 'medium' ? 0.96 : 0.06;
+          const cg = ev.riskLevel === 'high' ? 0.27 : ev.riskLevel === 'medium' ? 0.62 : 0.72;
+          const cb = ev.riskLevel === 'high' ? 0.27 : ev.riskLevel === 'medium' ? 0.04 : 0.51;
+
+          lineCols[pIdx] = cr; lineCols[pIdx + 1] = cg; lineCols[pIdx + 2] = cb;
+          lineCols[pIdx + 3] = cr; lineCols[pIdx + 4] = cg; lineCols[pIdx + 5] = cb;
+
+          validSegments++;
+        }
+      }
+
+      for (let p = validSegments * 6; p < 32 * 6; p++) {
+        linePos[p] = 0;
+      }
+      geom.attributes.position.needsUpdate = true;
+      geom.attributes.color.needsUpdate = true;
+      multiLinesRef.current.visible = validSegments > 0;
+    }
   });
 
-  const markerAColor = world === "sun" ? "#facc15" : world === "earth" ? "#38bdf8" : "#06b6d4";
+  const markerAColor = "#38bdf8";
 
   return (
     <>
@@ -391,25 +338,25 @@ function SatelliteFleet({
         />
       </points>
 
-      {/* Target Marker A */}
+      {/* Primary Target Marker A */}
       <mesh ref={markerARef} visible={false}>
-        <sphereGeometry args={[0.24, 16, 16]} />
+        <sphereGeometry args={[0.26, 16, 16]} />
         <meshBasicMaterial color={markerAColor} />
       </mesh>
 
-      {/* Target Marker B */}
+      {/* Primary Target Marker B */}
       <mesh ref={markerBRef} visible={false}>
-        <sphereGeometry args={[0.24, 16, 16]} />
-        <meshBasicMaterial color="#f43f5e" />
+        <sphereGeometry args={[0.26, 16, 16]} />
+        <meshBasicMaterial color="#ef4444" />
       </mesh>
 
-      {/* Conjunction Link Line */}
+      {/* Selected Pair Conjunction Link Line */}
       <primitive
         object={
           new THREE.Line(
             new THREE.BufferGeometry(),
             new THREE.LineBasicMaterial({
-              color: "#f43f5e",
+              color: "#ef4444",
               linewidth: 2,
               transparent: true,
               opacity: 0.95,
@@ -418,6 +365,15 @@ function SatelliteFleet({
         }
         ref={lineRef}
       />
+
+      {/* Multi-Pair Risk Colored Conjunction Segments */}
+      <lineSegments ref={multiLinesRef} visible={false}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[multiLinePositions, 3]} />
+          <bufferAttribute attach="attributes-color" args={[multiLineColors, 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial vertexColors transparent opacity={0.75} linewidth={1.5} />
+      </lineSegments>
     </>
   );
 }
@@ -430,7 +386,8 @@ export default function Globe({
   simTimeRef,
   count,
   pair,
-  world = "earth",
+  collisionEvents = [],
+  focusedObject = null,
 }: GlobeProps) {
   const [isPaused, setIsPaused] = useState(false);
   const controlsRef = useRef<OrbitControlsImpl>(null);
@@ -442,59 +399,11 @@ export default function Globe({
     }
   };
 
-  /* ── Balanced Multi-Directional Lighting for 360° Visibility ──
-     Ensures NO dark or missing half-spheres. Both sides remain fully visible. */
-  const lighting = useMemo(() => {
-    switch (world) {
-      case "sun":
-        // Sun is self-luminous: high ambient + local glow
-        return {
-          ambientIntensity: 1.5,
-          ambientColor: "#fffbeb",
-          mainDirIntensity: 0.0,
-          mainDirPos: [20, 10, 20] as [number, number, number],
-          fillDirIntensity: 0.0,
-          pointLightColor: "#ffedd5",
-        };
-
-      case "moon":
-        // Moon: key light for crater relief + strong ambient & fill so back/sides are 100% visible
-        return {
-          ambientIntensity: 0.68,
-          ambientColor: "#cbd5e1",
-          mainDirIntensity: 1.35,
-          mainDirPos: [18, 8, 16] as [number, number, number],
-          fillDirIntensity: 0.55,
-          pointLightColor: "#e2e8f0",
-        };
-
-      case "earth":
-      default:
-        // Earth: daylight sun key light + soft space fill light so all continents/oceans are visible
-        return {
-          ambientIntensity: 0.72,
-          ambientColor: "#e0f2fe",
-          mainDirIntensity: 1.45,
-          mainDirPos: [18, 10, 16] as [number, number, number],
-          fillDirIntensity: 0.60,
-          pointLightColor: "#bae6fd",
-        };
-    }
-  }, [world]);
-
-  const hudLabel =
-    world === "earth"
-      ? "ECI FRAME · GST ROTATION ACTIVE"
-      : world === "sun"
-      ? "SOLAR COORDINATE SYSTEM · HELIOSPHERIC FRAME"
-      : "CISLUNAR ORBITAL DOMAIN · LUNAR FRAME";
-
   return (
     <div
       style={{
-        backgroundColor: "var(--panel-bg)",
+        backgroundColor: "var(--globe-space)",
         borderColor: "var(--panel-border)",
-        boxShadow: "0 0 35px var(--glow)",
       }}
       className="relative w-full h-full min-h-[460px] rounded-xl overflow-hidden border backdrop-blur-md themed-transition"
     >
@@ -508,43 +417,13 @@ export default function Globe({
       >
         {/* ── 360° Omnidirectional Balanced Lighting ── */}
         <ambientLight
-          intensity={lighting.ambientIntensity}
-          color={lighting.ambientColor}
+          intensity={0.72}
+          color="#e0f2fe"
         />
 
-        {lighting.mainDirIntensity > 0 && (
-          <>
-            {/* Primary Key Light */}
-            <directionalLight
-              position={lighting.mainDirPos}
-              intensity={lighting.mainDirIntensity}
-              color="#fff8f0"
-            />
-            {/* Secondary Opposite Fill Light — prevents pitch black rear hemisphere */}
-            <directionalLight
-              position={[-18, -6, -16]}
-              intensity={lighting.fillDirIntensity}
-              color={lighting.ambientColor}
-            />
-            {/* Soft Top/Pole Fill Light */}
-            <directionalLight
-              position={[0, 20, 0]}
-              intensity={0.35}
-              color="#ffffff"
-            />
-          </>
-        )}
-
-        {/* Sun central point illumination */}
-        {world === "sun" && (
-          <pointLight
-            position={[0, 0, 0]}
-            intensity={4.0}
-            color="#ffaa00"
-            distance={150}
-            decay={1.5}
-          />
-        )}
+        <directionalLight position={[18, 10, 16]} intensity={1.45} color="#fff8f0" />
+        <directionalLight position={[-18, -6, -16]} intensity={0.6} color="#e0f2fe" />
+        <directionalLight position={[0, 20, 0]} intensity={0.35} color="#ffffff" />
 
         {/* ── Background Deep Starfield ── */}
         <Stars
@@ -552,18 +431,14 @@ export default function Globe({
           depth={40}
           count={1800}
           factor={4}
-          saturation={world === "sun" ? 1 : 0}
+          saturation={0}
           fade
           speed={0.4}
         />
 
-        {/* ── 3D Astronomical Planetary Sphere ── */}
-        <Suspense fallback={<PlanetaryFallback world={world} />}>
-          <CentralAstronomicalBody
-            simTimeRef={simTimeRef}
-            world={world}
-            isPaused={isPaused}
-          />
+        {/* ── Earth globe and satellites ── */}
+        <Suspense fallback={<EarthFallback />}>
+          <EarthSphere simTimeRef={simTimeRef} isPaused={isPaused} />
         </Suspense>
 
         {/* ── Real-Time Satellite Fleet Ephemeris ── */}
@@ -571,7 +446,15 @@ export default function Globe({
           positionsRef={positionsRef}
           count={count}
           pair={pair}
-          world={world}
+          collisionEvents={collisionEvents}
+        />
+
+        {/* ── Camera Focus Controller ── */}
+        <CameraFocusController
+          positionsRef={positionsRef}
+          pair={pair}
+          focusedObject={focusedObject}
+          controlsRef={controlsRef}
         />
 
         {/* ── Smooth Interactive Orbit Controls with Boundaries ── */}
@@ -602,7 +485,7 @@ export default function Globe({
           style={{ backgroundColor: "var(--accent)" }}
           className="h-1.5 w-1.5 rounded-full animate-pulse"
         />
-        {hudLabel}
+        ECI FRAME · GST ROTATION ACTIVE
       </div>
 
       {/* ── Bottom-Right Scale/Interaction HUD ── */}

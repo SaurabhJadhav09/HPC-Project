@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "OURE — Satellite Collision-Risk Mission Control",
-  description: "Real-time 3D orbital conjunction screening and satellite collision probability engine.",
+  title: "OURE | Earth Orbit Monitor & HPC Benchmarks",
+  description: "Satellite visualization, orbit propagation, collision screening, and reproducible HPC benchmarks.",
 };
 
 export default function RootLayout({
@@ -23,9 +23,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark h-full">
+    <html lang="en" className="h-full">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} min-h-full flex flex-col bg-slate-950 text-slate-100 antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} min-h-full flex flex-col antialiased`}
       >
         {children}
       </body>

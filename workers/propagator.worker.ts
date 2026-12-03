@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
-import { twoline2satrec, propagate, SatRec } from "satellite.js";
+import { propagate, twoline2satrec } from "../lib/satellite";
+import type { SatRec } from "../lib/satellite";
 import { Tle } from "../lib/types";
 
 export interface WorkerInitMessage {
@@ -18,6 +19,7 @@ export interface WorkerResultMessage {
   type: "result";
   workerIndex: number;
   positions: Float32Array;
+  velocities?: Float32Array;
 }
 
 let satrecs: SatRec[] = [];
@@ -36,6 +38,7 @@ self.onmessage = (event: MessageEvent<WorkerInitMessage | WorkerPropagateMessage
     const simDate = new Date(data.simTime);
     const count = satrecs.length;
     const positions = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
       const sat = satrecs[i];
@@ -52,6 +55,17 @@ self.onmessage = (event: MessageEvent<WorkerInitMessage | WorkerPropagateMessage
         positions[offset + 1] = NaN;
         positions[offset + 2] = NaN;
       }
+
+      if (posVel && posVel.velocity && typeof posVel.velocity !== "boolean") {
+        const v = posVel.velocity;
+        velocities[offset] = v.x;
+        velocities[offset + 1] = v.y;
+        velocities[offset + 2] = v.z;
+      } else {
+        velocities[offset] = 0;
+        velocities[offset + 1] = 0;
+        velocities[offset + 2] = 0;
+      }
     }
 
     // Post back with transferable ArrayBuffer
@@ -59,8 +73,9 @@ self.onmessage = (event: MessageEvent<WorkerInitMessage | WorkerPropagateMessage
       type: "result",
       workerIndex: assignedWorkerIndex,
       positions,
+      velocities,
     };
 
-    (self as unknown as Worker).postMessage(response, [positions.buffer]);
+    (self as unknown as Worker).postMessage(response, [positions.buffer, velocities.buffer]);
   }
 };

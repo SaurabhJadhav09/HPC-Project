@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "hpc:build": "node scripts/build-hpc.mjs",
+    "hpc:benchmark": "node scripts/run-hpc-benchmark.mjs",
+    "hpc:test": "npm run hpc:build && node scripts/test-hpc-native.mjs",
+    "hpc:reference": "node scripts/generate-sgp4-reference.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

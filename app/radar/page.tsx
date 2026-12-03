@@ -1,77 +1,51 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Orbit,
-  Cpu,
-  Layers,
   Activity,
-  Zap,
-  Gauge,
   CheckCircle2,
-  Clock,
+  Cpu,
+  Database,
+  Layers3,
   Radio,
-  Sun,
-  Globe as EarthIcon,
-  Moon,
+  ShieldAlert,
+  Zap,
 } from "lucide-react";
 import { Tle, Conjunction } from "@/lib/types";
 import { parseTles } from "@/lib/tle";
 import { usePropagation } from "@/hooks/usePropagation";
 import { bruteForce, gridScreen, topClosest } from "@/lib/screening";
-import { WorldType, applyWorldTheme } from "@/lib/theme";
-import { WORLD_INFO } from "@/lib/worldInfo";
+import AppHeader from "@/components/AppHeader";
 import ConjunctionTable from "@/components/ConjunctionTable";
-import XRayGauge from "@/components/XRayGauge";
-import WorldInfoCard from "@/components/WorldInfoCard";
+
+const CollisionPanel = dynamic(() => import("@/src/ui/collisionPanel"), {
+  ssr: false,
+});
 
 const Globe = dynamic(() => import("@/components/Globe"), {
   ssr: false,
   loading: () => (
-    <div
-      style={{
-        backgroundColor: "var(--panel-bg)",
-        borderColor: "var(--panel-border)",
-        color: "var(--accent)",
-      }}
-      className="flex h-full min-h-[460px] w-full items-center justify-center rounded-xl border font-mono text-xs themed-transition"
-    >
-      <div className="flex items-center gap-2">
-        <span
-          style={{ backgroundColor: "var(--accent)" }}
-          className="h-2 w-2 rounded-full animate-ping"
-        />
-        INITIALIZING ORBITAL ENVIRONMENT...
-      </div>
+    <div className="flex h-full min-h-[460px] items-center justify-center rounded-xl bg-[#0b1f33] text-sm text-slate-200">
+      <span className="app-status-dot mr-3 animate-pulse" />
+      Loading Earth and satellite scene…
     </div>
   ),
 });
 
+const SATELLITE_COUNTS = [500, 1000, 1500];
+const THREAD_COUNTS = [1, 2, 4, 8];
+const SIMULATION_SPEEDS = [1, 5, 10, 30];
+const THRESHOLDS_KM = [25, 50, 100];
+
 export default function RadarPage() {
-  // Initialise world from URL hash so the state is set before first render
-  // (safe because useState initialiser runs only once, client-side)
-  const [world, setWorld] = useState<WorldType>(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#/sun") return "sun";
-    return "earth";
-  });
-
-  // ── World info card ──────────────────────────────────────────────────────
-  // null = closed;  "earth" | "sun" = open with that world's data
-  const [infoCardWorld, setInfoCardWorld] = useState<"earth" | "sun" | null>(null);
-
-  // Live flare snapshot — read once from XRayGauge mock data so the Sun card
-  // can show a "LIVE" badge without a real API call.
-  const MOCK_FLARE = { classLabel: "M", flux: "2.4e-5" } as const;
-
-  const [rawTleText, setRawTleText] = useState<string>("");
-  const [satelliteCount, setSatelliteCount] = useState<number>(1000);
-  const [workerCount, setWorkerCount] = useState<number>(4);
-  const [simSpeed, setSimSpeed] = useState<number>(5);
-  const [thresholdKm, setThresholdKm] = useState<number>(50);
-
-  // Screening benchmark results
-  const [isScreening, setIsScreening] = useState<boolean>(false);
+  const [rawTleText, setRawTleText] = useState("");
+  const [tleError, setTleError] = useState("");
+  const [satelliteCount, setSatelliteCount] = useState(1000);
+  const [workerCount, setWorkerCount] = useState(4);
+  const [simSpeed, setSimSpeed] = useState(5);
+  const [thresholdKm, setThresholdKm] = useState(50);
+  const [isScreening, setIsScreening] = useState(false);
   const [screeningStats, setScreeningStats] = useState<{
     bruteTimeMs: number;
     gridTimeMs: number;
@@ -79,60 +53,40 @@ export default function RadarPage() {
     pairCount: number;
     matches: boolean;
   } | null>(null);
-
   const [conjunctions, setConjunctions] = useState<Conjunction[]>([]);
   const [selectedPair, setSelectedPair] = useState<[number, number] | null>(null);
-  const [utcTime, setUtcTime] = useState<string>("");
+  const [utcTime, setUtcTime] = useState("");
+  const [collisionPanelOpen, setCollisionPanelOpen] = useState(false);
+  const [focusedObject, setFocusedObject] = useState<number | null>(null);
 
-  // Switch World Theme & update CSS variables on :root
-  const handleSelectWorld = useCallback((newWorld: WorldType) => {
-    setWorld(newWorld);
-    applyWorldTheme(newWorld);
-
-    // ── URL hash + browser tab title ────────────────────────────────────────
-    if (newWorld === "earth") {
-      document.title = "Earth – Basic Facts | OURE RADAR";
-      history.replaceState(null, "", "#/earth");
-      // Open card (or reopen if clicking the same tab again)
-      setInfoCardWorld("earth");
-    } else if (newWorld === "sun") {
-      document.title = "The Sun – Basic Facts | OURE RADAR";
-      history.replaceState(null, "", "#/sun");
-      setInfoCardWorld("sun");
-    } else {
-      document.title = "OURE // RADAR";
-      history.replaceState(null, "", location.pathname);
-      setInfoCardWorld(null);
-    }
-  }, []);
-
-  // Initial Theme Setup & Clock
   useEffect(() => {
-    // Apply theme that matches the world initialised from the URL hash
-    const hash = location.hash;
-    if (hash === "#/sun") {
-      applyWorldTheme("sun");
-      document.title = "The Sun – Basic Facts | OURE RADAR";
-    } else {
-      applyWorldTheme("earth");
-      document.title = "Earth – Basic Facts | OURE RADAR";
-      history.replaceState(null, "", "#/earth");
-    }
+    let active = true;
+    fetch("/data/active.txt", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`TLE catalog request failed (${response.status})`);
+        }
+        return response.text();
+      })
+      .then((text) => {
+        if (active) {
+          setRawTleText(text);
+          setTleError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setTleError(error instanceof Error ? error.message : "Could not load the TLE catalog");
+        }
+      });
 
-    const updateTime = () => {
-      setUtcTime(new Date().toISOString().slice(11, 19) + " UTC");
-    };
+    const updateTime = () => setUtcTime(`${new Date().toISOString().slice(11, 19)} UTC`);
     updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Fetch Celestrak TLE catalog from /data/active.txt
-  useEffect(() => {
-    fetch("/data/active.txt")
-      .then((res) => res.text())
-      .then((text) => setRawTleText(text))
-      .catch((err) => console.error("Error loading active.txt:", err));
+    const timer = window.setInterval(updateTime, 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const tles = useMemo<Tle[]>(() => {
@@ -140,7 +94,7 @@ export default function RadarPage() {
     return parseTles(rawTleText, satelliteCount);
   }, [rawTleText, satelliteCount]);
 
-  const { positionsRef, simTimeRef, latencyMs } = usePropagation(
+  const { positionsRef, velocitiesRef, simTimeRef, latencyMs } = usePropagation(
     tles,
     workerCount,
     simSpeed
@@ -151,680 +105,396 @@ export default function RadarPage() {
     return Math.round(tles.length / (latencyMs / 1000));
   }, [tles.length, latencyMs]);
 
-  // Run Conjunction Screening comparison
   const handleRunScreening = useCallback(() => {
-    if (latencyMs <= 0 || !positionsRef.current || positionsRef.current.length === 0) {
-      return;
-    }
-
+    if (latencyMs <= 0 || positionsRef.current.length === 0) return;
     setIsScreening(true);
 
-    setTimeout(() => {
-      const pos = positionsRef.current;
+    window.setTimeout(() => {
+      try {
+        const positions = positionsRef.current;
+        const bruteStart = performance.now();
+        const brutePairs = bruteForce(positions, thresholdKm);
+        const bruteTimeMs = performance.now() - bruteStart;
 
-      const t0 = performance.now();
-      const brutePairs = bruteForce(pos, thresholdKm);
-      const bruteTimeMs = performance.now() - t0;
+        const gridStart = performance.now();
+        const gridPairs = gridScreen(positions, thresholdKm);
+        const gridTimeMs = performance.now() - gridStart;
 
-      const t1 = performance.now();
-      const gridPairs = gridScreen(pos, thresholdKm);
-      const gridTimeMs = performance.now() - t1;
+        const matches =
+          brutePairs.length === gridPairs.length &&
+          brutePairs.every(
+            (pair, index) =>
+              pair.a === gridPairs[index].a &&
+              pair.b === gridPairs[index].b &&
+              Math.abs(pair.distKm - gridPairs[index].distKm) <= 1e-4
+          );
+        const closest = topClosest(gridPairs, 5);
 
-      let matches = brutePairs.length === gridPairs.length;
-      if (matches) {
-        for (let i = 0; i < brutePairs.length; i++) {
-          if (
-            brutePairs[i].a !== gridPairs[i].a ||
-            brutePairs[i].b !== gridPairs[i].b ||
-            Math.abs(brutePairs[i].distKm - gridPairs[i].distKm) > 1e-4
-          ) {
-            matches = false;
-            break;
-          }
-        }
+        setScreeningStats({
+          bruteTimeMs,
+          gridTimeMs,
+          speedup: bruteTimeMs / Math.max(gridTimeMs, 0.001),
+          pairCount: gridPairs.length,
+          matches,
+        });
+        setConjunctions(closest);
+        setSelectedPair(closest.length > 0 ? [closest[0].a, closest[0].b] : null);
+      } finally {
+        setIsScreening(false);
       }
-
-      const speedup = bruteTimeMs / Math.max(0.001, gridTimeMs);
-      const top5 = topClosest(gridPairs, 5);
-
-      setScreeningStats({
-        bruteTimeMs,
-        gridTimeMs,
-        speedup,
-        pairCount: gridPairs.length,
-        matches,
-      });
-
-      setConjunctions(top5);
-      if (top5.length > 0) {
-        setSelectedPair([top5[0].a, top5[0].b]);
-      } else {
-        setSelectedPair(null);
-      }
-
-      setIsScreening(false);
-    }, 50);
+    }, 20);
   }, [latencyMs, positionsRef, thresholdKm]);
 
+  const firstTle = tles[0];
+
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg)",
-        color: "var(--text)",
-      }}
-      className="flex min-h-screen flex-col font-sans themed-transition"
-    >
-      {/* Top Mission Control Header with World Tabs */}
-      <header
-        style={{
-          backgroundColor: "var(--panel-bg)",
-          borderColor: "var(--panel-border)",
-        }}
-        className="sticky top-0 z-30 flex flex-wrap h-auto min-h-16 w-full items-center justify-between border-b px-4 py-2 backdrop-blur-md md:px-6 themed-transition gap-3"
-      >
-        {/* Brand & Mission Badge */}
-        <div className="flex items-center gap-3">
-          <div
-            style={{
-              borderColor: "var(--accent)",
-              backgroundColor: "var(--accent-soft)",
-              boxShadow: "0 0 15px var(--glow)",
-            }}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border themed-transition"
-          >
-            <Orbit
-              style={{ color: "var(--accent)" }}
-              className="h-5 w-5 animate-spin [animation-duration:12s] themed-transition"
-            />
-          </div>
+    <div className="app-shell">
+      <AppHeader
+        active="radar"
+        status={tleError ? "DATA UNAVAILABLE" : rawTleText ? "CATALOG LOADED" : "LOADING DATA"}
+        timestamp={utcTime}
+      />
+
+      <main className="mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8">
+        <section className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span
-                style={{ color: "var(--text)" }}
-                className="font-mono text-base font-extrabold tracking-widest themed-transition"
-              >
-                OURE // RADAR
-              </span>
-              <span
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent)",
-                  borderColor: "var(--panel-border)",
-                }}
-                className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold themed-transition"
-              >
-                HPC PROPAGATION
-              </span>
-            </div>
-            <p style={{ color: "var(--text-dim)" }} className="hidden text-[10px] sm:block themed-transition">
-              Multi-Threaded SGP4 Astrodynamics &amp; Space Situational Awareness
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#2a9d8f]">
+              Space situational awareness
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0b1f33] sm:text-3xl">
+              Earth and satellite operations
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm text-slate-600">
+              Inspect the live Earth-centered satellite view, review TLE inputs, and screen
+              close approaches using the browser propagation engine.
             </p>
           </div>
-        </div>
-
-        {/* World Tabs Switcher (Sun | Earth | Moon) */}
-        <div
-          style={{
-            backgroundColor: "var(--bg)",
-            borderColor: "var(--panel-border)",
-          }}
-          className="flex items-center rounded-xl border p-1 themed-transition gap-1"
-        >
-          {/* Sun Tab */}
           <button
-            onClick={() => handleSelectWorld("sun")}
-            style={{
-              backgroundColor: world === "sun" ? "var(--accent)" : "transparent",
-              color: world === "sun" ? "#0b0603" : "var(--text-dim)",
-              boxShadow: world === "sun" ? "0 0 15px var(--glow)" : "none",
-            }}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-bold tracking-wider uppercase transition-all duration-300 cursor-pointer"
+            className="app-button app-button-secondary"
+            onClick={() => setCollisionPanelOpen(true)}
+            type="button"
           >
-            <Sun className="h-3.5 w-3.5" />
-            <span>Sun</span>
+            <ShieldAlert className="h-4 w-4" />
+            Open collision engine
           </button>
+        </section>
 
-          {/* Earth Tab */}
-          <button
-            onClick={() => handleSelectWorld("earth")}
-            style={{
-              backgroundColor: world === "earth" ? "var(--accent)" : "transparent",
-              color: world === "earth" ? "#02060d" : "var(--text-dim)",
-              boxShadow: world === "earth" ? "0 0 15px var(--glow)" : "none",
-            }}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-bold tracking-wider uppercase transition-all duration-300 cursor-pointer"
-          >
-            <EarthIcon className="h-3.5 w-3.5" />
-            <span>Earth</span>
-          </button>
-
-          {/* Moon Tab */}
-          <button
-            onClick={() => handleSelectWorld("moon")}
-            style={{
-              backgroundColor: world === "moon" ? "var(--accent)" : "transparent",
-              color: world === "moon" ? "#020617" : "var(--text-dim)",
-              boxShadow: world === "moon" ? "0 0 15px var(--glow)" : "none",
-            }}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-bold tracking-wider uppercase transition-all duration-300 cursor-pointer"
-          >
-            <Moon className="h-3.5 w-3.5" />
-            <span>Moon</span>
-          </button>
-        </div>
-
-        {/* Live Status & UTC Clock */}
-        <div className="flex items-center gap-3">
+        {tleError && (
           <div
-            style={{
-              borderColor: "var(--panel-border)",
-              backgroundColor: "var(--accent-soft)",
-              color: "var(--accent)",
-            }}
-            className="flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium themed-transition"
+            className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            role="alert"
           >
-            <span className="relative flex h-2 w-2">
-              <span
-                style={{ backgroundColor: "var(--accent)" }}
-                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
-              />
-              <span
-                style={{ backgroundColor: "var(--accent)" }}
-                className="relative inline-flex h-2 w-2 rounded-full"
-              />
-            </span>
-            <span className="font-mono tracking-wide uppercase">
-              {world} MODE ACTIVE
-            </span>
+            Could not load the satellite catalog: {tleError}
           </div>
+        )}
 
-          <div
-            style={{
-              borderColor: "var(--panel-border)",
-              backgroundColor: "var(--bg)",
-              color: "var(--text-dim)",
-            }}
-            className="hidden items-center gap-2 rounded-lg border px-3 py-1 font-mono text-xs md:flex themed-transition"
-          >
-            <Clock style={{ color: "var(--accent)" }} className="h-3.5 w-3.5 themed-transition" />
-            <span>{utcTime || "SYNCING..."}</span>
-          </div>
-        </div>
-      </header>
+        <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Live telemetry">
+          <MetricCard
+            icon={<Layers3 className="h-4 w-4" />}
+            label="Tracked satellites"
+            value={tles.length ? tles.length.toLocaleString() : "—"}
+            detail={rawTleText ? "Parsed from active TLE catalog" : "Waiting for TLE data"}
+          />
+          <MetricCard
+            icon={<Cpu className="h-4 w-4" />}
+            label="Browser workers"
+            value={`${workerCount}`}
+            detail="JavaScript SGP4 worker pool"
+          />
+          <MetricCard
+            icon={<Activity className="h-4 w-4" />}
+            label="Propagation tick"
+            value={latencyMs > 0 ? `${latencyMs} ms` : "Starting…"}
+            detail="Rolling browser-worker latency"
+          />
+          <MetricCard
+            icon={<Radio className="h-4 w-4" />}
+            label="Throughput"
+            value={throughputSatsPerSec ? throughputSatsPerSec.toLocaleString() : "—"}
+            detail="Satellite updates per second"
+          />
+        </section>
 
-      {/* Main Grid: Sidebar Controls + Main Stage */}
-      <div className="flex flex-1 flex-col lg:flex-row overflow-hidden">
-        {/* Left Sidebar Controls */}
-        <aside
-          style={{
-            backgroundColor: "var(--panel-bg)",
-            borderColor: "var(--panel-border)",
-          }}
-          className="w-full lg:w-80 shrink-0 border-r p-4 md:p-5 space-y-5 overflow-y-auto backdrop-blur-md themed-transition"
-        >
-          {/* Section Header */}
-          <div
-            style={{
-              borderColor: "var(--panel-border)",
-              color: "var(--accent)",
-            }}
-            className="flex items-center gap-2 border-b pb-3 font-mono text-xs font-bold uppercase tracking-wider themed-transition"
-          >
-            <Cpu className="h-4 w-4" />
-            <span>HPC Execution Engine</span>
-          </div>
-
-          {/* Tracked Satellites Selector */}
-          <div className="space-y-2">
-            <label
-              style={{ color: "var(--text)" }}
-              className="flex justify-between text-xs font-medium themed-transition"
-            >
-              <span>Tracked Satellites</span>
-              <span
-                style={{ color: "var(--accent)" }}
-                className="font-mono font-bold themed-transition"
-              >
-                {tles.length}
-              </span>
-            </label>
-            <div className="grid grid-cols-5 gap-1 text-[11px] font-mono">
-              {[500, 1000, 2000, 4000, 8000].map((num) => (
-                <button
-                  key={num}
-                  onClick={() => setSatelliteCount(num)}
-                  style={{
-                    backgroundColor: satelliteCount === num ? "var(--accent)" : "var(--bg)",
-                    color: satelliteCount === num ? "var(--bg)" : "var(--text-dim)",
-                    borderColor: satelliteCount === num ? "var(--accent)" : "var(--panel-border)",
-                    boxShadow: satelliteCount === num ? "0 0 10px var(--glow)" : "none",
-                  }}
-                  className="rounded py-1.5 transition-all border font-semibold cursor-pointer themed-transition"
-                >
-                  {num}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Web Workers Selector */}
-          <div className="space-y-2">
-            <label
-              style={{ color: "var(--text)" }}
-              className="flex justify-between text-xs font-medium themed-transition"
-            >
-              <span>Parallel Web Workers</span>
-              <span
-                style={{ color: "var(--accent)" }}
-                className="font-mono font-bold themed-transition"
-              >
-                {workerCount} Threads
-              </span>
-            </label>
-            <div className="grid grid-cols-4 gap-1.5 text-xs font-mono">
-              {[1, 2, 4, 8].map((count) => (
-                <button
-                  key={count}
-                  onClick={() => setWorkerCount(count)}
-                  style={{
-                    backgroundColor: workerCount === count ? "var(--accent)" : "var(--bg)",
-                    color: workerCount === count ? "var(--bg)" : "var(--text-dim)",
-                    borderColor: workerCount === count ? "var(--accent)" : "var(--panel-border)",
-                    boxShadow: workerCount === count ? "0 0 10px var(--glow)" : "none",
-                  }}
-                  className="rounded py-2 transition-all border font-bold cursor-pointer themed-transition"
-                >
-                  {count}T
-                </button>
-              ))}
-            </div>
-            <p style={{ color: "var(--text-dim)" }} className="text-[10px] font-mono themed-transition">
-              Shards SGP4 ephemeris evenly across dedicated CPU threads.
-            </p>
-          </div>
-
-          {/* Simulation Speed */}
-          <div className="space-y-2">
-            <label
-              style={{ color: "var(--text)" }}
-              className="flex justify-between text-xs font-medium themed-transition"
-            >
-              <span>Simulation Rate</span>
-              <span
-                style={{ color: "var(--accent)" }}
-                className="font-mono font-bold themed-transition"
-              >
-                {simSpeed}x Realtime
-              </span>
-            </label>
-            <div className="grid grid-cols-4 gap-1.5 text-xs font-mono">
-              {[1, 5, 10, 30].map((spd) => (
-                <button
-                  key={spd}
-                  onClick={() => setSimSpeed(spd)}
-                  style={{
-                    backgroundColor: simSpeed === spd ? "var(--accent)" : "var(--bg)",
-                    color: simSpeed === spd ? "var(--bg)" : "var(--text-dim)",
-                    borderColor: simSpeed === spd ? "var(--accent)" : "var(--panel-border)",
-                    boxShadow: simSpeed === spd ? "0 0 10px var(--glow)" : "none",
-                  }}
-                  className="rounded py-1.5 transition-all border font-semibold cursor-pointer themed-transition"
-                >
-                  {spd}x
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Screening Threshold */}
-          <div className="space-y-2">
-            <label
-              style={{ color: "var(--text)" }}
-              className="flex justify-between text-xs font-medium themed-transition"
-            >
-              <span>Screening Threshold</span>
-              <span
-                style={{ color: "var(--accent)" }}
-                className="font-mono font-bold themed-transition"
-              >
-                {thresholdKm} km
-              </span>
-            </label>
-            <div className="grid grid-cols-3 gap-1.5 text-xs font-mono">
-              {[25, 50, 100].map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setThresholdKm(t)}
-                  style={{
-                    backgroundColor: thresholdKm === t ? "var(--accent)" : "var(--bg)",
-                    color: thresholdKm === t ? "var(--bg)" : "var(--text-dim)",
-                    borderColor: thresholdKm === t ? "var(--accent)" : "var(--panel-border)",
-                    boxShadow: thresholdKm === t ? "0 0 10px var(--glow)" : "none",
-                  }}
-                  className="rounded py-1.5 transition-all border font-semibold cursor-pointer themed-transition"
-                >
-                  {t} km
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Screening Trigger Button */}
-          <div className="pt-2">
-            <button
-              onClick={handleRunScreening}
-              disabled={latencyMs <= 0 || isScreening}
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                borderColor: "var(--accent)",
-                color: "var(--accent)",
-                boxShadow: "0 0 20px var(--glow)",
-              }}
-              className="group flex w-full items-center justify-center gap-2 rounded-xl border py-3 text-xs font-mono font-bold uppercase tracking-wider transition-all hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer themed-transition"
-            >
-              <Zap
-                style={{ color: "var(--accent)" }}
-                className={`h-4 w-4 transition-transform ${
-                  isScreening ? "animate-spin" : "group-hover:scale-110"
-                }`}
-              />
-              <span>
-                {isScreening
-                  ? "Screening Orbits..."
-                  : latencyMs <= 0
-                  ? "Waiting for Tick..."
-                  : "Run screening"}
-              </span>
-            </button>
-            {latencyMs <= 0 && (
-              <p
-                style={{ color: "var(--text-dim)" }}
-                className="mt-1.5 text-center text-[10px] font-mono themed-transition"
-              >
-                Screening is armed after first propagation tick completes.
-              </p>
-            )}
-          </div>
-
-          {/* Solar X-Ray Flare Gauge */}
-          <div className="pt-2">
-            <XRayGauge />
-          </div>
-        </aside>
-
-        {/* Main Stage Content */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
-          {/* Top Live Stat Cards */}
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-            {/* Card 1 — Ocean Blue accent */}
-            <div
-              style={{
-                backgroundColor: "var(--panel-bg)",
-                borderColor: "var(--panel-border)",
-                boxShadow: "0 0 22px var(--glow)",
-              }}
-              className="rounded-xl border p-4 backdrop-blur-md themed-transition"
-            >
-              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
-                <span>ACTIVE SATELLITES</span>
-                <Layers style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
-                  {tles.length}
-                </span>
-                <span style={{ color: "var(--accent)" }} className="font-mono text-[10px] themed-transition">
-                  TLE ELEMENTS
-                </span>
-              </div>
-              <p style={{ color: "var(--text-dim)" }} className="mt-1 text-[11px] font-mono themed-transition">
-                Real Celestrak Ephemeris
-              </p>
-            </div>
-
-            {/* Card 2 — Forest Green accent (land / vegetation) */}
-            <div
-              style={{
-                backgroundColor: "var(--panel-bg)",
-                borderColor: world === "earth" ? "rgba(62,138,46,0.55)" : "var(--panel-border)",
-                boxShadow: world === "earth" ? "0 0 22px rgba(62,138,46,0.30)" : "0 0 22px var(--glow)",
-              }}
-              className="rounded-xl border p-4 backdrop-blur-md themed-transition"
-            >
-              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
-                <span>PARALLEL THREADS</span>
-                <Cpu
-                  style={{ color: world === "earth" ? "#4aaa35" : "var(--accent)" }}
-                  className="h-4 w-4 themed-transition"
-                />
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
-                  {workerCount}
-                </span>
-                <span
-                  style={{ color: world === "earth" ? "#4aaa35" : "var(--accent)" }}
-                  className="font-mono text-[10px] themed-transition"
-                >
-                  WEB WORKERS
-                </span>
-              </div>
-              <p style={{ color: "var(--text-dim)" }} className="mt-1 text-[11px] font-mono themed-transition">
-                Transferable Float32Array
-              </p>
-            </div>
-
-            {/* Card 3 — Sandy Tan accent (desert / land) */}
-            <div
-              style={{
-                backgroundColor: "var(--panel-bg)",
-                borderColor: world === "earth" ? "rgba(190,148,90,0.55)" : "var(--panel-border)",
-                boxShadow: world === "earth" ? "0 0 22px rgba(190,148,90,0.25)" : "0 0 22px var(--glow)",
-              }}
-              className="rounded-xl border p-4 backdrop-blur-md themed-transition"
-            >
-              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
-                <span>TICK LATENCY</span>
-                <Activity
-                  style={{ color: world === "earth" ? "#c8a06a" : "var(--accent)" }}
-                  className="h-4 w-4 themed-transition"
-                />
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span
-                  style={{ color: world === "earth" ? "#c8a06a" : "var(--accent)" }}
-                  className="font-mono text-2xl font-bold themed-transition"
-                >
-                  {latencyMs > 0 ? `${latencyMs} ms` : "MEASURING..."}
-                </span>
-              </div>
-              <p style={{ color: "var(--text-dim)" }} className="mt-1 text-[11px] font-mono themed-transition">
-                Rolling 10-tick avg
-              </p>
-            </div>
-
-            {/* Card 4 — Ocean Blue accent */}
-            <div
-              style={{
-                backgroundColor: "var(--panel-bg)",
-                borderColor: "var(--panel-border)",
-                boxShadow: "0 0 22px var(--glow)",
-              }}
-              className="rounded-xl border p-4 backdrop-blur-md themed-transition"
-            >
-              <div className="flex items-center justify-between font-mono text-xs" style={{ color: "var(--text-dim)" }}>
-                <span>THROUGHPUT</span>
-                <Gauge style={{ color: "var(--accent)" }} className="h-4 w-4 themed-transition" />
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span style={{ color: "var(--text)" }} className="font-mono text-2xl font-bold themed-transition">
-                  {throughputSatsPerSec.toLocaleString()}
-                </span>
-                <span style={{ color: "var(--accent)" }} className="font-mono text-[10px] themed-transition">
-                  SATS/SEC
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] font-mono flex items-center gap-1" style={{ color: "var(--badge-ok)" }}>
-                <Radio className="h-3 w-3 animate-pulse" />
-                <span>Zero frame drop</span>
-              </p>
-            </div>
-          </section>
-
-          {/* Algorithm Comparison Card */}
-          {screeningStats && (
-            <section
-              style={{
-                backgroundColor: "var(--panel-bg)",
-                borderColor: "var(--accent)",
-                boxShadow: "0 0 25px var(--glow)",
-              }}
-              className="rounded-xl border p-4 font-mono text-xs themed-transition"
-            >
-              <div
-                style={{ borderColor: "var(--panel-border)" }}
-                className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 themed-transition"
-              >
-                <div
-                  style={{ color: "var(--accent)" }}
-                  className="flex items-center gap-2 font-bold uppercase tracking-wider themed-transition"
-                >
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  <span>CONJUNCTION SCREENING BENCHMARK REPORT</span>
-                </div>
-                <div className="flex items-center gap-2 rounded bg-emerald-950/80 px-2 py-0.5 text-[11px] text-emerald-400 border border-emerald-500/30">
-                  <span>✓ 100% RESULTS PARITY VERIFIED</span>
-                </div>
+        <div className="grid items-start gap-5 xl:grid-cols-[290px_minmax(0,1fr)]">
+          <aside className="space-y-4">
+            <section className="app-panel p-4 sm:p-5" aria-labelledby="configuration-title">
+              <div className="mb-4 flex items-center gap-2">
+                <Cpu className="h-4 w-4 text-[#1e5f8a]" />
+                <h2 id="configuration-title" className="text-sm font-bold text-[#0b1f33]">
+                  Live view controls
+                </h2>
               </div>
 
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div
-                  style={{
-                    backgroundColor: "var(--bg)",
-                    borderColor: "var(--panel-border)",
-                  }}
-                  className="rounded-lg p-3 border themed-transition"
-                >
-                  <div style={{ color: "var(--text-dim)" }} className="text-[10px] uppercase themed-transition">
-                    Brute-Force O(N²)
+              <div className="space-y-5">
+                <ControlGroup label="Satellite count" value={`${tles.length.toLocaleString()} loaded`}>
+                  <div className="grid grid-cols-3 gap-2">
+                    {SATELLITE_COUNTS.map((count) => (
+                      <ChoiceButton
+                        key={count}
+                        selected={satelliteCount === count}
+                        onClick={() => setSatelliteCount(count)}
+                      >
+                        {count.toLocaleString()}
+                      </ChoiceButton>
+                    ))}
                   </div>
-                  <div style={{ color: "var(--text)" }} className="mt-1 text-base font-bold themed-transition">
-                    {screeningStats.bruteTimeMs.toFixed(2)} ms
-                  </div>
-                </div>
+                </ControlGroup>
 
-                <div
-                  style={{
-                    backgroundColor: "var(--bg)",
-                    borderColor: "var(--accent)",
-                  }}
-                  className="rounded-lg p-3 border themed-transition"
-                >
-                  <div style={{ color: "var(--accent)" }} className="text-[10px] uppercase font-bold themed-transition">
-                    Spatial-Hash Grid
+                <ControlGroup label="Browser worker count" value={`${workerCount} workers`}>
+                  <div className="grid grid-cols-4 gap-2">
+                    {THREAD_COUNTS.map((count) => (
+                      <ChoiceButton
+                        key={count}
+                        selected={workerCount === count}
+                        onClick={() => setWorkerCount(count)}
+                      >
+                        {count}
+                      </ChoiceButton>
+                    ))}
                   </div>
-                  <div style={{ color: "var(--accent)" }} className="mt-1 text-base font-bold themed-transition">
-                    {screeningStats.gridTimeMs.toFixed(2)} ms
-                  </div>
-                </div>
+                </ControlGroup>
 
-                <div
-                  style={{
-                    backgroundColor: "var(--bg)",
-                    borderColor: "var(--panel-border)",
-                  }}
-                  className="rounded-lg p-3 border themed-transition"
-                >
-                  <div className="text-emerald-400 text-[10px] uppercase font-bold">
-                    Speedup Factor
+                <ControlGroup label="Simulation rate" value={`${simSpeed}× real time`}>
+                  <div className="grid grid-cols-4 gap-2">
+                    {SIMULATION_SPEEDS.map((speed) => (
+                      <ChoiceButton
+                        key={speed}
+                        selected={simSpeed === speed}
+                        onClick={() => setSimSpeed(speed)}
+                      >
+                        {speed}×
+                      </ChoiceButton>
+                    ))}
                   </div>
-                  <div className="mt-1 text-base font-bold text-emerald-300">
-                    {screeningStats.speedup.toFixed(2)}x
-                  </div>
-                </div>
+                </ControlGroup>
 
-                <div
-                  style={{
-                    backgroundColor: "var(--bg)",
-                    borderColor: "var(--panel-border)",
-                  }}
-                  className="rounded-lg p-3 border themed-transition"
-                >
-                  <div style={{ color: "var(--text-dim)" }} className="text-[10px] uppercase themed-transition">
-                    Conjunctions Found
+                <ControlGroup label="Collision threshold" value={`${thresholdKm} km`}>
+                  <div className="grid grid-cols-3 gap-2">
+                    {THRESHOLDS_KM.map((threshold) => (
+                      <ChoiceButton
+                        key={threshold}
+                        selected={thresholdKm === threshold}
+                        onClick={() => setThresholdKm(threshold)}
+                      >
+                        {threshold} km
+                      </ChoiceButton>
+                    ))}
                   </div>
-                  <div className="mt-1 text-base font-bold text-rose-400">
-                    {screeningStats.pairCount} Pairs
-                  </div>
+                </ControlGroup>
+
+                <div>
+                  <button
+                    className="app-button app-button-primary w-full"
+                    disabled={latencyMs <= 0 || isScreening || !tles.length}
+                    onClick={handleRunScreening}
+                    type="button"
+                  >
+                    <Zap className="h-4 w-4" />
+                    {isScreening ? "Screening…" : "Run live screening"}
+                  </button>
+                  <p className="mt-2 text-center text-xs text-slate-500">
+                    Browser brute-force and spatial-grid parity check
+                  </p>
                 </div>
               </div>
             </section>
-          )}
 
-          {/* 3D Globe Stage */}
-          <section
-            style={{
-              backgroundColor: "var(--panel-bg)",
-              borderColor: "var(--panel-border)",
-            }}
-            className="relative flex flex-col rounded-xl border p-2 sm:p-4 backdrop-blur-md themed-transition"
-          >
-            <div className="mb-2 flex items-center justify-between px-2 font-mono text-xs">
-              <div
-                style={{ color: "var(--accent)" }}
-                className="flex items-center gap-2 font-semibold tracking-wider themed-transition"
-              >
-                <span
-                  style={{ backgroundColor: "var(--accent)" }}
-                  className="h-2 w-2 rounded-full"
+            <section id="tle-data" className="app-panel scroll-mt-24 p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <Database className="h-4 w-4 text-[#1e5f8a]" />
+                <h2 className="text-sm font-bold text-[#0b1f33]">TLE catalog</h2>
+              </div>
+              <p className="text-xs leading-5 text-slate-600">
+                The viewer uses the existing CelesTrak active catalog and parses standard
+                three-line TLE records. Satellite count changes select a prefix of this source.
+              </p>
+              {firstTle && (
+                <details className="mt-3 rounded-lg bg-slate-50 p-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-[#1e5f8a]">
+                    Show sample record · {firstTle.name}
+                  </summary>
+                  <code className="mt-2 block break-all text-[10px] leading-5 text-slate-600">
+                    {firstTle.line1}
+                    <br />
+                    {firstTle.line2}
+                  </code>
+                </details>
+              )}
+            </section>
+          </aside>
+
+          <div className="min-w-0 space-y-5">
+            <section id="visualization" className="app-panel scroll-mt-24 overflow-hidden p-3 sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+                <div>
+                  <h2 className="text-base font-bold text-[#0b1f33]">Earth and satellite visualization</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Earth-fixed texture rotation · satellite positions in ECI · drag to rotate, scroll to zoom
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#2a9d8f]/10 px-3 py-1.5 text-xs font-semibold text-[#18766c]">
+                  <span className="app-status-dot" />
+                  Earth scene active
+                </span>
+              </div>
+              <div className="h-[460px] overflow-hidden rounded-xl sm:h-[540px]">
+                <Globe
+                  positionsRef={positionsRef}
+                  simTimeRef={simTimeRef}
+                  count={tles.length}
+                  pair={selectedPair}
+                  focusedObject={focusedObject}
                 />
-                SITUATIONAL AWARENESS // 3D {world.toUpperCase()} ENVIRONMENT
               </div>
-              <div style={{ color: "var(--text-dim)" }} className="text-[11px] themed-transition">
-                {world === "sun" ? "SOLAR HELIOSPHERIC FRAME" : "FRAME: ECI J2000"}
-              </div>
-            </div>
+            </section>
 
-            <div
-              className="h-[460px] w-full md:h-[540px] cursor-pointer"
-              onClick={() => {
-                if (world === "earth" || world === "sun") {
-                  setInfoCardWorld((prev) => (prev === world ? null : world));
-                }
-              }}
-              title={world !== "moon" ? `Click to view ${world === "earth" ? "Earth" : "Sun"} facts` : undefined}
-            >
-              <Globe
-                positionsRef={positionsRef}
-                simTimeRef={simTimeRef}
-                count={tles.length}
-                pair={selectedPair}
-                world={world}
+            {screeningStats && (
+              <section className="app-panel p-4 sm:p-5" aria-labelledby="screening-report-title">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 id="screening-report-title" className="text-sm font-bold text-[#0b1f33]">
+                      Browser screening comparison
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Measured on this browser for {tles.length.toLocaleString()} satellites at a{" "}
+                      {thresholdKm} km threshold.
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      screeningStats.matches
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-rose-50 text-rose-800"
+                    }`}
+                  >
+                    {screeningStats.matches ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <Activity className="h-4 w-4" />
+                    )}
+                    {screeningStats.matches ? "Results match" : "Results differ"}
+                  </span>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <ResultMetric label="Brute-force O(N²)" value={`${screeningStats.bruteTimeMs.toFixed(2)} ms`} />
+                  <ResultMetric label="Spatial grid" value={`${screeningStats.gridTimeMs.toFixed(2)} ms`} />
+                  <ResultMetric label="Measured ratio" value={`${screeningStats.speedup.toFixed(2)}×`} />
+                  <ResultMetric label="Close pairs" value={screeningStats.pairCount.toLocaleString()} />
+                </div>
+                <p className="mt-3 text-xs text-slate-500">
+                  This is a browser JavaScript comparison, not a native C++ or OpenMP result.
+                  Native benchmark history is available on the HPC Results page.
+                </p>
+              </section>
+            )}
+
+            <section id="screening-results" className="scroll-mt-24">
+              <ConjunctionTable
+                conjunctions={conjunctions}
+                selectedPair={selectedPair}
+                onSelectPair={setSelectedPair}
+                tles={tles}
               />
-            </div>
-          </section>
+            </section>
+          </div>
+        </div>
+      </main>
 
-          {/* Top-5 Closest Approach Table */}
-          <section>
-            <ConjunctionTable
-              conjunctions={conjunctions}
-              selectedPair={selectedPair}
-              onSelectPair={setSelectedPair}
-              tles={tles}
-            />
-          </section>
-        </main>
+      <CollisionPanel
+        positionsRef={positionsRef}
+        velocitiesRef={velocitiesRef}
+        totalObjects={tles.length}
+        tles={tles}
+        selectedPair={selectedPair}
+        onSelectPair={(pair: [number, number] | null) => {
+          setSelectedPair(pair);
+          if (pair) setFocusedObject(pair[0]);
+        }}
+        onSelectEvent={(event) => {
+          if (event) setFocusedObject(event.objectA);
+        }}
+        isOpen={collisionPanelOpen}
+        onClose={() => setCollisionPanelOpen(false)}
+      />
+    </div>
+  );
+}
+
+function MetricCard({
+  icon,
+  label,
+  value,
+  detail,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <article className="app-panel flex items-start justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <p className="mt-1 text-2xl font-bold tracking-tight text-[#0b1f33]">{value}</p>
+        <p className="mt-1 truncate text-xs text-slate-500">{detail}</p>
       </div>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#1e5f8a]/10 text-[#1e5f8a]">
+        {icon}
+      </span>
+    </article>
+  );
+}
 
-      {/* ── World Info Card (portal-like fixed overlay) ── */}
-      {infoCardWorld && (
-        <WorldInfoCard
-          info={WORLD_INFO[infoCardWorld]}
-          onClose={() => setInfoCardWorld(null)}
-          flare={infoCardWorld === "sun" ? MOCK_FLARE : null}
-        />
-      )}
+function ControlGroup({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <label className="text-xs font-semibold text-slate-700">{label}</label>
+        <span className="text-[11px] text-slate-500">{value}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ChoiceButton({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      className={`min-h-9 rounded-lg border px-2 text-xs font-semibold transition-colors ${
+        selected
+          ? "border-[#1e5f8a] bg-[#1e5f8a] text-white"
+          : "border-slate-200 bg-white text-slate-600 hover:border-[#2a9d8f] hover:text-[#1e5f8a]"
+      }`}
+      onClick={onClick}
+      type="button"
+      aria-pressed={selected}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ResultMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-slate-50 px-3 py-3">
+      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-lg font-bold text-[#0b1f33]">{value}</p>
     </div>
   );
 }
