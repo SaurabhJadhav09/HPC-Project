@@ -35,10 +35,10 @@ export default function AppHeader({ active, status, timestamp }: AppHeaderProps)
           <Satellite className="h-4 w-4" />
           Earth &amp; satellites
         </Link>
-        {/* <Link className="app-nav-link" href="/radar#tle-data">
+        <Link className="app-nav-link" href="/radar#tle-data">
           <Database className="h-4 w-4" />
           TLE data
-        </Link> */}
+        </Link>
         {/* <Link className="app-nav-link" href="/radar#screening-results">
           <ShieldAlert className="h-4 w-4" />
           Collision detection
