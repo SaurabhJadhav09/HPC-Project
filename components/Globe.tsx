@@ -7,7 +7,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { gstime, propagate, twoline2satrec } from "../lib/satellite";
 import type { RiskLevel, Tle } from "../lib/types";
-import { RotateCcw, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 export interface CollisionEventVisual {
   objectA: number;
@@ -25,6 +25,7 @@ export interface GlobeProps {
   snapshotSimTimeRef?: React.MutableRefObject<number>;
   count: number;
   pair: [number, number] | null;
+  onSelectPair?: (pair: [number, number] | null) => void;
   tles?: Tle[];
   collisionEvents?: CollisionEventVisual[];
   focusedObject?: number | null;
@@ -98,10 +99,8 @@ function computeOrbitPositions(
 ══════════════════════════════════════════════════════════════════ */
 function EarthSphere({
   simTimeRef,
-  isPaused,
 }: {
   simTimeRef: React.MutableRefObject<number>;
-  isPaused: boolean;
 }) {
   const earthGroupRef = useRef<THREE.Group>(null);
   const cloudMeshRef  = useRef<THREE.Mesh>(null);
@@ -114,15 +113,13 @@ function EarthSphere({
 
   useFrame(() => {
     if (!earthGroupRef.current) return;
-    if (!isPaused) {
-      // Physically accurate Earth sidereal rotation based on simulation time
-      const gst = gstime(new Date(simTimeRef.current));
-      earthGroupRef.current.rotation.y = gst;
+    // Physically accurate Earth sidereal rotation based on simulation time
+    const gst = gstime(new Date(simTimeRef.current));
+    earthGroupRef.current.rotation.y = gst;
 
-      // Dynamic clouds drift slightly faster than Earth rotation
-      if (cloudMeshRef.current) {
-        cloudMeshRef.current.rotation.y += 0.00025;
-      }
+    // Dynamic clouds drift slightly faster than Earth rotation
+    if (cloudMeshRef.current) {
+      cloudMeshRef.current.rotation.y += 0.00025;
     }
   });
 
@@ -462,6 +459,7 @@ function SatelliteFleet({
   positionsRef,
   count,
   pair,
+  onSelectPair,
   tles = [],
   collisionEvents = [],
   visibleRisks,
@@ -469,6 +467,7 @@ function SatelliteFleet({
   positionsRef: React.MutableRefObject<Float32Array>;
   count: number;
   pair: [number, number] | null;
+  onSelectPair?: (pair: [number, number] | null) => void;
   tles?: Tle[];
   collisionEvents?: CollisionEventVisual[];
   visibleRisks: Record<RiskLevel, boolean>;
@@ -483,6 +482,7 @@ function SatelliteFleet({
   const lineRef = useRef<THREE.Line>(null);
   const multiLinesRef = useRef<THREE.LineSegments>(null);
   const multiBeaconsRef = useRef<THREE.InstancedMesh>(null);
+  const renderedEventsRef = useRef<CollisionEventVisual[]>([]);
 
   const selectedLineObj = useMemo(
     () =>
@@ -646,6 +646,7 @@ function SatelliteFleet({
       const lineCols = geom.attributes.color.array as Float32Array;
 
       let validSegments = 0;
+      const renderedEvents: CollisionEventVisual[] = [];
       for (let e = 0; e < maxLines; e++) {
         const ev = filteredEvents[e];
         const oA = ev.objectA * 3;
@@ -687,9 +688,11 @@ function SatelliteFleet({
             multiBeaconsRef.current.setColorAt(validSegments, tempColor);
           }
 
+          renderedEvents.push(ev);
           validSegments++;
         }
       }
+      renderedEventsRef.current = renderedEvents;
 
       for (let p = validSegments * 6; p < MAX_MULTI_EVENTS * 6; p++) {
         linePos[p] = 0;
@@ -801,10 +804,26 @@ function SatelliteFleet({
         <lineBasicMaterial vertexColors transparent opacity={0.55} linewidth={1} />
       </lineSegments>
 
-      {/* Multi-Pair Calm Midpoint Risk Beacons */}
-      <instancedMesh ref={multiBeaconsRef} args={[undefined, undefined, MAX_MULTI_EVENTS]} visible={false}>
-        <ringGeometry args={[0.7, 1.0, 24]} />
-        <meshBasicMaterial side={THREE.DoubleSide} transparent opacity={0.65} depthWrite={false} />
+      {/* Multi-Pair Calm Midpoint Risk Beacons (Click to Inspect) */}
+      <instancedMesh
+        ref={multiBeaconsRef}
+        args={[undefined, undefined, MAX_MULTI_EVENTS]}
+        visible={false}
+        onClick={(e) => {
+          if (!onSelectPair || e.instanceId === undefined) return;
+          e.stopPropagation();
+          const ev = renderedEventsRef.current[e.instanceId];
+          if (ev) onSelectPair([ev.objectA, ev.objectB]);
+        }}
+        onPointerOver={() => {
+          if (onSelectPair) document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = "auto";
+        }}
+      >
+        <ringGeometry args={[0.55, 1.0, 24]} />
+        <meshBasicMaterial side={THREE.DoubleSide} transparent opacity={0.72} depthWrite={false} />
       </instancedMesh>
     </>
   );
@@ -819,11 +838,11 @@ export default function Globe({
   snapshotSimTimeRef,
   count,
   pair,
+  onSelectPair,
   tles = [],
   collisionEvents = [],
   focusedObject = null,
 }: GlobeProps) {
-  const [isPaused, setIsPaused] = useState(false);
   const [visibleRisks, setVisibleRisks] = useState<Record<RiskLevel, boolean>>({
     high: true,
     medium: true,
@@ -834,6 +853,7 @@ export default function Globe({
     simTimeIso: string | null;
   }>({ distKm: null, simTimeIso: null });
   const controlsRef = useRef<OrbitControlsImpl>(null);
+  const globeContainerRef = useRef<HTMLDivElement>(null);
   const userInteractingRef = useRef(false);
   const transitionActiveRef = useRef(false);
   const hasFocusTarget = Boolean(
@@ -850,6 +870,28 @@ export default function Globe({
 
   const toggleRisk = (level: RiskLevel) => {
     setVisibleRisks((prev) => ({ ...prev, [level]: !prev[level] }));
+  };
+
+  const sortedEvents = useMemo(
+    () => [...collisionEvents].sort((a, b) => a.distance - b.distance),
+    [collisionEvents]
+  );
+
+  const activeEventIndex = useMemo(() => {
+    if (!pair || sortedEvents.length === 0) return -1;
+    return sortedEvents.findIndex(
+      (ev) =>
+        (ev.objectA === pair[0] && ev.objectB === pair[1]) ||
+        (ev.objectA === pair[1] && ev.objectB === pair[0])
+    );
+  }, [pair, sortedEvents]);
+
+  const stepConjunction = (delta: number) => {
+    if (!onSelectPair || sortedEvents.length === 0) return;
+    const base = activeEventIndex >= 0 ? activeEventIndex : 0;
+    const nextIdx = (base + delta + sortedEvents.length) % sortedEvents.length;
+    const next = sortedEvents[nextIdx];
+    onSelectPair([next.objectA, next.objectB]);
   };
 
   React.useEffect(() => {
@@ -884,21 +926,28 @@ export default function Globe({
     return () => window.clearInterval(timer);
   }, [pair, positionsRef, simTimeRef, snapshotSimTimeRef]);
 
-  /* Reset camera position & OrbitControls target */
-  const handleResetCamera = () => {
-    transitionActiveRef.current = false;
-    if (controlsRef.current) {
-      controlsRef.current.reset();
-    }
-  };
+  useEffect(() => {
+    const el = globeContainerRef.current;
+    if (!el) return;
+    const handleWheelCapture = (event: WheelEvent) => {
+      // Allow normal touchpad/wheel scrolling to scroll the page; only zoom on pinch (ctrlKey) or Ctrl/Meta+scroll
+      if (!event.ctrlKey && !event.metaKey) {
+        event.stopPropagation();
+      }
+    };
+    el.addEventListener("wheel", handleWheelCapture, { capture: true, passive: true });
+    return () => {
+      el.removeEventListener("wheel", handleWheelCapture, { capture: true });
+    };
+  }, []);
 
   return (
     <div
+      ref={globeContainerRef}
       style={{
-        backgroundColor: "var(--globe-space)",
-        borderColor: "var(--panel-border)",
+        backgroundColor: "transparent",
       }}
-      className="relative w-full h-full min-h-[460px] rounded-xl overflow-hidden border backdrop-blur-md themed-transition"
+      className="relative w-full h-full min-h-[460px] overflow-hidden"
     >
       <Canvas
         camera={{ position: [0, 4, 19], fov: 45, near: 0.1, far: 1000 }}
@@ -931,7 +980,7 @@ export default function Globe({
 
         {/* ── Earth globe and satellites ── */}
         <Suspense fallback={<EarthFallback />}>
-          <EarthSphere simTimeRef={simTimeRef} isPaused={isPaused} />
+          <EarthSphere simTimeRef={simTimeRef} />
         </Suspense>
 
         {/* ── Real-Time Satellite Fleet Ephemeris ── */}
@@ -939,6 +988,7 @@ export default function Globe({
           positionsRef={positionsRef}
           count={count}
           pair={pair}
+          onSelectPair={onSelectPair}
           tles={tles}
           collisionEvents={collisionEvents}
           visibleRisks={visibleRisks}
@@ -973,7 +1023,8 @@ export default function Globe({
           maxDistance={45}
           rotateSpeed={0.75}
           zoomSpeed={1.0}
-          autoRotate={false}
+          autoRotate={!hasFocusTarget}
+          autoRotateSpeed={0.38}
           target={[0, 0, 0]}
           enableDamping
           dampingFactor={0.07}
@@ -988,92 +1039,86 @@ export default function Globe({
       </Canvas>
 
       {/* ── Top-Left Frame HUD Badge ── */}
-      <div
-        style={{
-          backgroundColor: "var(--panel-bg)",
-          borderColor: "var(--panel-border)",
-          color: "var(--accent)",
-        }}
-        className="absolute top-3 left-3 flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono themed-transition backdrop-blur-md pointer-events-none select-none"
-      >
-        <span
-          style={{ backgroundColor: "var(--accent)" }}
-          className="h-1.5 w-1.5 rounded-full animate-pulse"
-        />
-        TEME POSITIONS · GST EARTH ORIENTATION
+      <div className="absolute top-3 left-3 flex items-center gap-2 rounded-md border border-slate-700/60 bg-slate-950/85 px-2.5 py-1 text-[11px] font-mono text-sky-300 backdrop-blur-md pointer-events-none select-none shadow-lg">
+        <span className="h-1.5 w-1.5 rounded-full bg-teal-400 animate-pulse" />
+        LIVE 3D ORBITAL VIEW
       </div>
 
       {/* ── Bottom-Right Scale/Interaction HUD ── */}
-      <div
-        style={{
-          backgroundColor: "var(--panel-bg)",
-          borderColor: "var(--panel-border)",
-          color: "var(--text-dim)",
-        }}
-        className="absolute bottom-3 right-3 text-[11px] font-mono px-2.5 py-1 rounded-md border themed-transition backdrop-blur-md pointer-events-none select-none hidden sm:block"
-      >
-        Drag to rotate · Scroll to zoom
+      <div className="absolute bottom-3 right-3 text-[11px] font-mono px-2.5 py-1 rounded-md border border-slate-700/60 bg-slate-950/85 text-slate-300 backdrop-blur-md pointer-events-none select-none hidden sm:block shadow-lg">
+        Drag to rotate · Pinch or Ctrl+Scroll to zoom
       </div>
 
-      {/* ── Bottom-Center Interactive Controls (Pause/Resume & Reset Camera) ── */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 select-none">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsPaused((p) => !p);
-          }}
-          aria-label={isPaused ? "Resume rotation" : "Pause rotation"}
-          style={{
-            backgroundColor: "var(--panel-bg)",
-            borderColor: "var(--panel-border)",
-            color: "var(--accent)",
-          }}
-          className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-mono backdrop-blur-md hover:brightness-125 active:scale-95 transition-all cursor-pointer themed-transition shadow-lg"
-        >
-          {isPaused ? (
-            <>
-              <Play className="h-3 w-3" />
-              <span>Resume</span>
-            </>
-          ) : (
-            <>
-              <Pause className="h-3 w-3" />
-              <span>Pause</span>
-            </>
-          )}
-        </button>
-
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleResetCamera();
-          }}
-          aria-label="Reset 3D camera"
-          style={{
-            backgroundColor: "var(--panel-bg)",
-            borderColor: "var(--panel-border)",
-            color: "var(--text-dim)",
-          }}
-          className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-mono backdrop-blur-md hover:brightness-125 active:scale-95 transition-all cursor-pointer themed-transition shadow-lg"
-        >
-          <RotateCcw className="h-3 w-3" />
-          <span>Reset</span>
-        </button>
-      </div>
+      {/* ── Bottom-Center Conjunction Stepper ── */}
+      {onSelectPair && sortedEvents.length > 0 && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center rounded-lg border border-slate-700/70 bg-slate-950/85 backdrop-blur-md shadow-lg overflow-hidden select-none">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              stepConjunction(-1);
+            }}
+            aria-label="Previous close pair"
+            className="px-2.5 py-1.5 text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (pair) onSelectPair(null);
+              else stepConjunction(0);
+            }}
+            className="px-2.5 py-1.5 text-[10px] font-mono text-slate-100 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            title={pair ? "Return to global overview" : "Inspect closest pair"}
+          >
+            {pair && activeEventIndex >= 0
+              ? `${activeEventIndex + 1} / ${sortedEvents.length}`
+              : `Inspect (${sortedEvents.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              stepConjunction(1);
+            }}
+            aria-label="Next close pair"
+            className="px-2.5 py-1.5 text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* ── Top-Right Target Conjunction Alert ── */}
       {pair && (
-        <div className="absolute top-3 right-3 max-w-xs rounded-md bg-slate-950/85 backdrop-blur-md border border-slate-700/60 px-3 py-1.5 text-[11px] font-mono text-slate-200 pointer-events-none select-none space-y-1">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-100">
-            <span className="h-2 w-2 rounded-full bg-sky-400 shrink-0" />
-            <span className="truncate">
-              {tles[pair[0]]?.name || `SAT #${pair[0]}`} ({tles[pair[0]]?.noradId || pair[0]})
-            </span>
-            <span className="text-slate-400">↔</span>
-            <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
-            <span className="truncate">
-              {tles[pair[1]]?.name || `SAT #${pair[1]}`} ({tles[pair[1]]?.noradId || pair[1]})
-            </span>
+        <div className="absolute top-3 right-3 max-w-xs rounded-md bg-slate-950/85 backdrop-blur-md border border-slate-700/60 px-3 py-1.5 text-[11px] font-mono text-slate-200 select-none space-y-1">
+          <div className="flex items-center justify-between gap-2 font-semibold text-slate-100">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-sky-400 shrink-0" />
+              <span className="truncate">
+                {tles[pair[0]]?.name || `SAT #${pair[0]}`} ({tles[pair[0]]?.noradId || pair[0]})
+              </span>
+              <span className="text-slate-400">↔</span>
+              <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
+              <span className="truncate">
+                {tles[pair[1]]?.name || `SAT #${pair[1]}`} ({tles[pair[1]]?.noradId || pair[1]})
+              </span>
+            </div>
+            {onSelectPair && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectPair(null);
+                }}
+                aria-label="Clear selected pair"
+                className="rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
           <div className="text-[10px] text-slate-300/90">
             Current proximity:{" "}
@@ -1087,13 +1132,7 @@ export default function Globe({
 
       {/* ── Bottom-Left Risk Orbit Filter & Legend ── */}
       {collisionEvents.length > 0 && (
-        <div
-          style={{
-            backgroundColor: "var(--panel-bg)",
-            borderColor: "var(--panel-border)",
-          }}
-          className="absolute bottom-3 left-3 hidden sm:flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-mono backdrop-blur-md select-none"
-        >
+        <div className="absolute bottom-3 left-3 flex items-center gap-1 sm:gap-1.5 rounded-lg border border-slate-700/70 bg-slate-950/85 px-2 py-1 text-[9px] sm:px-2.5 sm:text-[10px] font-mono backdrop-blur-md select-none shadow-lg">
           {(
             [
               { level: "high" as const, label: "HIGH", color: RISK_HEX.high },
@@ -1111,10 +1150,9 @@ export default function Globe({
                   toggleRisk(level);
                 }}
                 aria-pressed={active}
-                className={`flex items-center gap-1 rounded px-1.5 py-0.5 transition-opacity cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 text-slate-100 hover:bg-white/10 transition-opacity cursor-pointer ${
                   active ? "opacity-100" : "opacity-40"
                 }`}
-                style={{ color: "var(--text-primary, #e2e8f0)" }}
                 title={`Toggle ${label.toLowerCase()} risk orbits and markers`}
               >
                 <span
